@@ -34,7 +34,7 @@
 <body>
 <main class="app">
   <h1>Top 10 Powerful Countries Battle</h1>
-  <div class="sub">14 ball hits = OUT • Border touch = -1% power • Always 1 champion left</div>
+  <div class="sub">Ball hit = -5% power • Border touch = -1% power • 1 champion left</div>
   <div class="arena-wrap"><canvas id="game" width="600" height="600"></canvas></div>
   <div class="controls">
     <button id="start">▶ Start</button>
@@ -51,7 +51,9 @@
   const status = document.getElementById('status');
   const legend = document.getElementById('legend');
   const W = canvas.width, H = canvas.height, cx = W / 2, cy = H / 2, R = 272;
-  const MAX_HITS = 3;
+
+  const BALL_HIT_DROP = 5;    // -5% per ball-to-ball collision
+  const BORDER_HIT_DROP = 1;  // -1% per border bounce
 
   const countries = [
     { id: 'PK', name: 'PAKISTAN', color: '#22c55e' },
@@ -70,9 +72,7 @@
 
   function getPowerPercent(b) {
     if (!b.alive) return 0;
-    const hitLoss = (b.hits / MAX_HITS) * 100;
-    const raw = 100 - hitLoss - b.borderLoss;
-    return Math.max(1, Math.min(100, Math.round(raw)));
+    return Math.max(0, Math.min(100, Math.round(b.power)));
   }
 
   function drawFlagArt(g, id, size) {
@@ -348,7 +348,7 @@
       const a = (-Math.PI / 2) + (Math.PI * 2 * i / countries.length);
       const d = R * 0.55;
       const aimAngle = a + Math.PI + (Math.random() - 0.5) * 0.9;
-      const startSpeed = 3.6;
+      const startSpeed = 3.4;
       return {
         ...c,
         x: cx + Math.cos(a) * d,
@@ -357,8 +357,7 @@
         vy: Math.sin(aimAngle) * startSpeed,
         radius: ballRadius,
         alive: true,
-        hits: 0,
-        borderLoss: 0,
+        power: 100,
         lastBorderHit: -10000,
         flash: 0,
         mass: 1
@@ -366,7 +365,7 @@
     });
 
     updateLegend();
-    status.textContent = 'Press Start to begin (14 ball hits = OUT, border = -1%)';
+    status.textContent = 'Press Start to begin (Ball hit = -5%, Border = -1%)';
     draw();
   }
 
@@ -508,7 +507,7 @@
         if (d < bestDist) { bestDist = d; nearest = other; }
       }
       if (nearest && bestDist > 1) {
-        const pull = 0.04 * scale;
+        const pull = 0.038 * scale;
         b.vx += ((nearest.x - b.x) / bestDist) * pull;
         b.vy += ((nearest.y - b.y) / bestDist) * pull;
       }
@@ -517,7 +516,7 @@
       b.y += b.vy * scale;
       b.flash = Math.max(0, b.flash - dt);
 
-      // Border bounce: -1% power per border hit (does not eliminate by itself)
+      // Border bounce: -1% power per border hit (keeps at least 5% so border touch alone doesn't KO)
       const dx = b.x - cx, dy = b.y - cy;
       const dist = Math.hypot(dx, dy) || 1;
       const limit = R - b.radius - 6;
@@ -531,16 +530,16 @@
           b.vx -= (1 + restitution) * vn * nx;
           b.vy -= (1 + restitution) * vn * ny;
 
-          if (elapsed - b.lastBorderHit > 350 && b.borderLoss < 25) {
+          if (elapsed - b.lastBorderHit > 400 && b.power > 5) {
             b.lastBorderHit = elapsed;
-            b.borderLoss += 1;
+            b.power = Math.max(5, b.power - BORDER_HIT_DROP);
             powerChanged = true;
           }
         }
       }
 
       let speed = Math.hypot(b.vx, b.vy);
-      const minSpeed = 3.0, maxSpeed = 4.6;
+      const minSpeed = 2.9, maxSpeed = 4.5;
       if (speed < 0.01) {
         const randA = Math.random() * Math.PI * 2;
         b.vx = Math.cos(randA) * minSpeed;
@@ -554,7 +553,7 @@
       }
     });
 
-    // Ball-to-ball collision: +1 hit to both colliding balls (14 hits = OUT)
+    // Ball-to-ball collision: -5% power to both colliding balls
     for (let i = 0; i < alive.length; i++) {
       for (let j = i + 1; j < alive.length; j++) {
         const a = alive[i], b = alive[j];
@@ -592,38 +591,39 @@
           pairCooldown[key] = elapsed;
 
           const currentAliveCount = balls.filter(x => x.alive).length;
-          const aWouldOut = (a.hits + 1) >= MAX_HITS;
-          const bWouldOut = (b.hits + 1) >= MAX_HITS;
+          const nextAPower = a.power - BALL_HIT_DROP;
+          const nextBPower = b.power - BALL_HIT_DROP;
 
-          if (currentAliveCount === 2 && aWouldOut && bWouldOut) {
-            if (a.hits < b.hits) {
-              a.hits = Math.min(MAX_HITS, a.hits + 1);
-              b.hits = MAX_HITS;
-            } else if (b.hits < a.hits) {
-              b.hits = Math.min(MAX_HITS, b.hits + 1);
-              a.hits = MAX_HITS;
+          // Prevent simultaneous double-KO when only 2 balls remain
+          if (currentAliveCount === 2 && nextAPower <= 0 && nextBPower <= 0) {
+            if (a.power > b.power) {
+              b.power = 0;
+              a.power = Math.max(BALL_HIT_DROP, a.power - BALL_HIT_DROP);
+            } else if (b.power > a.power) {
+              a.power = 0;
+              b.power = Math.max(BALL_HIT_DROP, b.power - BALL_HIT_DROP);
             } else if (aIntoB >= bIntoA) {
-              b.hits = MAX_HITS;
-              a.hits = MAX_HITS - 1;
+              b.power = 0;
+              a.power = BALL_HIT_DROP;
             } else {
-              a.hits = MAX_HITS;
-              b.hits = MAX_HITS - 1;
+              a.power = 0;
+              b.power = BALL_HIT_DROP;
             }
           } else {
-            a.hits = Math.min(MAX_HITS, a.hits + 1);
-            b.hits = Math.min(MAX_HITS, b.hits + 1);
+            a.power = Math.max(0, nextAPower);
+            b.power = Math.max(0, nextBPower);
           }
 
           a.flash = 150;
           b.flash = 150;
           powerChanged = true;
 
-          if (a.hits >= MAX_HITS && a.alive) {
+          if (a.power <= 0 && a.alive) {
             a.alive = false;
-            status.textContent = `❌ ${a.name} is OUT (0% power left)!`;
-          } else if (b.hits >= MAX_HITS && b.alive) {
+            status.textContent = `❌ ${a.name} is OUT (0% power)!`;
+          } else if (b.power <= 0 && b.alive) {
             b.alive = false;
-            status.textContent = `❌ ${b.name} is OUT (0% power left)!`;
+            status.textContent = `❌ ${b.name} is OUT (0% power)!`;
           } else {
             status.textContent = `💥 ${a.name} (${getPowerPercent(a)}%) vs ${b.name} (${getPowerPercent(b)}%)`;
           }
