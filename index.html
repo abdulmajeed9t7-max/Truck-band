@@ -59,7 +59,7 @@
     {name:'DAF',color:'#ff9b35'},
     {name:'IVECO',color:'#30e0a0'}
   ];
-  let balls=[], running=false, raf=0, last=0, winner=null, elapsed=0;
+  let balls=[], running=false, raf=0, last=0, winner=null, elapsed=0, pairCooldown={};
 
   brands.forEach(c=>{
     const s=document.createElement('span');
@@ -68,13 +68,13 @@
   });
 
   function reset(){
-    cancelAnimationFrame(raf); running=false; winner=null; elapsed=0;
+    cancelAnimationFrame(raf); running=false; winner=null; elapsed=0; pairCooldown={};
     balls=brands.map((c,i)=>{
       const a=(-Math.PI/2)+(Math.PI*2*i/brands.length);
       const d=R*.48;
       return {...c,x:cx+Math.cos(a)*d,y:cy+Math.sin(a)*d,
         vx:Math.cos(a+1.2)*(2.2+i*.15),vy:Math.sin(a+1.2)*(2.2+i*.15),
-        radius:39,alive:true,trail:[]};
+        radius:39,alive:true,hp:100,flash:0,mass:1,trail:[]};
     });
     status.textContent='Press Start to begin the truck battle';
     draw();
@@ -140,7 +140,17 @@
     ctx.fillText('🚛',b.x,b.y-9);
     ctx.font=`bold ${b.name.length>7?11:b.name.length>5?13:16}px Arial`;
     ctx.fillStyle='#ffffff';
-    ctx.fillText(b.name,b.x,b.y+20);
+    ctx.fillText(b.name,b.x,b.y+17);
+    const bw=48,bh=5,bx=b.x-bw/2,by=b.y+27;
+    ctx.fillStyle='#292b3e';ctx.fillRect(bx,by,bw,bh);
+    ctx.fillStyle=b.hp>55?'#35e58b':b.hp>25?'#ffb13b':'#ff4d62';
+    ctx.fillRect(bx,by,bw*Math.max(0,b.hp/100),bh);
+    if(b.flash>0){
+      ctx.globalAlpha=Math.min(1,b.flash/140);
+      ctx.beginPath();ctx.arc(b.x,b.y,b.radius+10,0,Math.PI*2);
+      ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke();
+      ctx.globalAlpha=1;
+    }
     ctx.restore();
   }
 
@@ -161,56 +171,87 @@
 
   function update(dt){
     const scale=Math.min(dt/16.67,2);
+    elapsed+=dt;
     const alive=balls.filter(b=>b.alive);
     if(alive.length<=1){
-      if(alive.length===1){winner=alive[0];status.textContent=`🏆 ${winner.name} wins the truck battle!`;}
+      if(alive.length===1){
+        winner=alive[0];
+        status.textContent=`🏆 ${winner.name} wins the truck battle!`;
+      }
       running=false;draw();return;
     }
-    // Move and bounce each truck brand inside the circular arena.
+
+    // Apply movement, mild rolling resistance and realistic wall rebound.
     alive.forEach(b=>{
-      b.x+=b.vx*scale;b.y+=b.vy*scale;
-      const dx=b.x-cx,dy=b.y-cy,dist=Math.hypot(dx,dy),limit=R-b.radius-7;
+      b.x+=b.vx*scale;
+      b.y+=b.vy*scale;
+      b.vx*=Math.pow(.999,scale);
+      b.vy*=Math.pow(.999,scale);
+      b.flash=Math.max(0,b.flash-dt);
+
+      const dx=b.x-cx,dy=b.y-cy;
+      const dist=Math.hypot(dx,dy)||1;
+      const limit=R-b.radius-7;
       if(dist>limit){
         const nx=dx/dist,ny=dy/dist;
         b.x=cx+nx*limit;b.y=cy+ny*limit;
-        const dot=b.vx*nx+b.vy*ny;
-        b.vx-=2*dot*nx;b.vy-=2*dot*ny;
-        b.vx*=1.015;b.vy*=1.015;
+        const vn=b.vx*nx+b.vy*ny;
+        if(vn>0){
+          const restitution=.82;
+          b.vx-=(1+restitution)*vn*nx;
+          b.vy-=(1+restitution)*vn*ny;
+          b.vx*=.985;b.vy*=.985;
+        }
       }
-      // Tiny acceleration keeps the motion lively.
-      b.vx*=1.00025;b.vy*=1.00025;
-      const speed=Math.hypot(b.vx,b.vy),max=4.6;
+      const speed=Math.hypot(b.vx,b.vy),max=5.2;
       if(speed>max){b.vx=b.vx/speed*max;b.vy=b.vy/speed*max;}
     });
-    // Truck-token collisions.
-    for(let i=0;i<alive.length;i++)for(let j=i+1;j<alive.length;j++){
-      const a=alive[i],b=alive[j],dx=b.x-a.x,dy=b.y-a.y;
-      const d=Math.hypot(dx,dy),min=a.radius+b.radius;
-      if(d<min && d>0){
-        const nx=dx/d,ny=dy/d,overlap=min-d;
-        a.x-=nx*overlap/2;a.y-=ny*overlap/2;
-        b.x+=nx*overlap/2;b.y+=ny*overlap/2;
-        const rel=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
-        if(rel<0){
-          const impulse=-(1.55)*rel/2;
-          a.vx-=impulse*nx;a.vy-=impulse*ny;
-          b.vx+=impulse*nx;b.vy+=impulse*ny;
+
+    // Momentum-based truck collisions. Damage is only caused by real impacts.
+    for(let i=0;i<alive.length;i++){
+      for(let j=i+1;j<alive.length;j++){
+        const a=alive[i],b=alive[j];
+        if(!a.alive||!b.alive)continue;
+        const dx=b.x-a.x,dy=b.y-a.y;
+        const d=Math.hypot(dx,dy);
+        const min=a.radius+b.radius;
+        if(d>=min||d===0)continue;
+
+        const nx=dx/d,ny=dy/d;
+        const overlap=min-d;
+        // Separate overlapping trucks so they cannot get stuck together.
+        const totalMass=a.mass+b.mass;
+        a.x-=nx*overlap*(b.mass/totalMass);
+        a.y-=ny*overlap*(b.mass/totalMass);
+        b.x+=nx*overlap*(a.mass/totalMass);
+        b.y+=ny*overlap*(a.mass/totalMass);
+
+        const rvx=b.vx-a.vx,rvy=b.vy-a.vy;
+        const closingSpeed=-(rvx*nx+rvy*ny);
+        if(closingSpeed>0){
+          const restitution=.88;
+          const impulse=(1+restitution)*closingSpeed/(1/a.mass+1/b.mass);
+          a.vx-=impulse*nx/a.mass;
+          a.vy-=impulse*ny/a.mass;
+          b.vx+=impulse*nx/b.mass;
+          b.vy+=impulse*ny/b.mass;
+
+          // A short per-pair cooldown prevents one long contact counting as many hits.
+          const key=i+":"+j;
+          const previous=pairCooldown[key]??-10000;
+          if(elapsed-previous>650 && closingSpeed>2.2){
+            pairCooldown[key]=elapsed;
+            const damage=Math.min(42,Math.round((closingSpeed-2.2)*6));
+            if(damage>0){
+              a.hp=Math.max(0,a.hp-damage);
+              b.hp=Math.max(0,b.hp-damage);
+              a.flash=150;b.flash=150;
+              status.textContent=`💥 ${a.name} vs ${b.name} — impact! (${damage}% damage)`;
+              if(a.hp<=0){a.alive=false;status.textContent=`🚛 ${a.name} is eliminated after impact damage!`;}
+              if(b.hp<=0){b.alive=false;status.textContent=`🚛 ${b.name} is eliminated after impact damage!`;}
+            }
+          }
         }
-        // Occasional playful elimination after a clear collision.
-        if(Math.random()<.0025){
-          const loser=Math.random()<.5?a:b;
-          loser.alive=false;
-          status.textContent=`${loser.name} is out!`;
-        }
-      }
-    }
-    elapsed+=dt;
-    // Gradually eliminate a random truck brand if the match runs long.
-    if(elapsed>18000 && Math.random()<.012){
-      const candidates=balls.filter(b=>b.alive);
-      if(candidates.length>2){
-        const out=candidates[Math.floor(Math.random()*candidates.length)];
-        out.alive=false;status.textContent=`${out.name} is out!`;
       }
     }
     draw();
