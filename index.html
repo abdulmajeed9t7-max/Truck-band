@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#050512">
-<title>Neon Flag Battle</title>
+<title>Neon Truck Brand Battle</title>
 <style>
   *{box-sizing:border-box}
   body{
@@ -33,15 +33,15 @@
 </head>
 <body>
 <main class="app">
-  <h1>Neon Flag Battle</h1>
-  <div class="sub">Last flag standing wins</div>
+  <h1>Neon Truck Brand Battle</h1>
+  <div class="sub">Last truck brand standing wins</div>
   <div class="arena-wrap"><canvas id="game" width="900" height="900"></canvas></div>
   <div class="controls">
     <button id="start">▶ Start</button>
     <button id="pause">Ⅱ Pause</button>
     <button id="reset">↻ Restart</button>
   </div>
-  <div class="status" id="status">Press Start to begin the battle</div>
+  <div class="status" id="status">Press Start to begin the truck battle</div>
   <div class="legend" id="legend"></div>
 </main>
 <script>
@@ -51,32 +51,32 @@
   const status = document.getElementById('status');
   const legend = document.getElementById('legend');
   const W=canvas.width, H=canvas.height, cx=W/2, cy=H/2, R=405;
-  const countries = [
-    {name:'Germany',flag:'🇩🇪',color:'#d85cff'},
-    {name:'Netherlands',flag:'🇳🇱',color:'#ff9b35'},
-    {name:'Greece',flag:'🇬🇷',color:'#3998ff'},
-    {name:'Poland',flag:'🇵🇱',color:'#ffffff'},
-    {name:'Ireland',flag:'🇮🇪',color:'#30e0a0'},
-    {name:'Austria',flag:'🇦🇹',color:'#ff4d72'}
+  const brands = [
+    {name:'VOLVO',color:'#3998ff'},
+    {name:'SCANIA',color:'#ff4d72'},
+    {name:'MAN',color:'#d85cff'},
+    {name:'MERCEDES',color:'#ffffff'},
+    {name:'DAF',color:'#ff9b35'},
+    {name:'IVECO',color:'#30e0a0'}
   ];
   let balls=[], running=false, raf=0, last=0, winner=null, elapsed=0;
 
-  countries.forEach(c=>{
+  brands.forEach(c=>{
     const s=document.createElement('span');
-    s.innerHTML=`<i class="dot" style="background:${c.color};color:${c.color}"></i>${c.flag} ${c.name}`;
+    s.innerHTML=`<i class="dot" style="background:${c.color};color:${c.color}"></i>🚛 ${c.name}`;
     legend.appendChild(s);
   });
 
   function reset(){
     cancelAnimationFrame(raf); running=false; winner=null; elapsed=0;
-    balls=countries.map((c,i)=>{
-      const a=(-Math.PI/2)+(Math.PI*2*i/countries.length);
+    balls=brands.map((c,i)=>{
+      const a=(-Math.PI/2)+(Math.PI*2*i/brands.length);
       const d=R*.48;
       return {...c,x:cx+Math.cos(a)*d,y:cy+Math.sin(a)*d,
         vx:Math.cos(a+1.2)*(2.2+i*.15),vy:Math.sin(a+1.2)*(2.2+i*.15),
-        radius:29,alive:true,trail:[]};
+        radius:39,alive:true,trail:[]};
     });
-    status.textContent='Press Start to begin the battle';
+    status.textContent='Press Start to begin the truck battle';
     draw();
   }
 
@@ -135,9 +135,12 @@
     ctx.globalAlpha=1;ctx.beginPath();ctx.arc(b.x,b.y,b.radius,0,Math.PI*2);
     ctx.fillStyle='#080817';ctx.fill();ctx.lineWidth=5;ctx.strokeStyle=b.color;
     ctx.shadowColor=b.color;ctx.shadowBlur=18;ctx.stroke();
-    ctx.font='43px "Apple Color Emoji","Segoe UI Emoji",sans-serif';
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowBlur=0;
-    ctx.fillText(b.flag,b.x,b.y+1);
+    ctx.font='29px "Apple Color Emoji","Segoe UI Emoji",sans-serif';
+    ctx.fillText('🚛',b.x,b.y-9);
+    ctx.font=`bold ${b.name.length>7?11:b.name.length>5?13:16}px Arial`;
+    ctx.fillStyle='#ffffff';
+    ctx.fillText(b.name,b.x,b.y+20);
     ctx.restore();
   }
 
@@ -151,7 +154,7 @@
     balls.forEach(drawBall);
     if(winner){
       ctx.save();ctx.textAlign='center';ctx.shadowColor=winner.color;ctx.shadowBlur=25;
-      ctx.fillStyle='#fff';ctx.font='bold 42px Arial';ctx.fillText(winner.flag+' '+winner.name+' WINS!',cx,cy);
+      ctx.fillStyle='#fff';ctx.font='bold 42px Arial';ctx.fillText('🚛 '+winner.name+' WINS!',cx,cy);
       ctx.restore();
     }
   }
@@ -160,10 +163,10 @@
     const scale=Math.min(dt/16.67,2);
     const alive=balls.filter(b=>b.alive);
     if(alive.length<=1){
-      if(alive.length===1){winner=alive[0];status.textContent=`🏆 ${winner.flag} ${winner.name} wins!`;}
+      if(alive.length===1){winner=alive[0];status.textContent=`🏆 ${winner.name} wins the truck battle!`;}
       running=false;draw();return;
     }
-    // Move and bounce each flag inside the circular arena.
+    // Move and bounce each truck brand inside the circular arena.
     alive.forEach(b=>{
       b.x+=b.vx*scale;b.y+=b.vy*scale;
       const dx=b.x-cx,dy=b.y-cy,dist=Math.hypot(dx,dy),limit=R-b.radius-7;
@@ -179,7 +182,7 @@
       const speed=Math.hypot(b.vx,b.vy),max=5.4;
       if(speed>max){b.vx=b.vx/speed*max;b.vy=b.vy/speed*max;}
     });
-    // Ball-to-ball collisions.
+    // Truck-token collisions.
     for(let i=0;i<alive.length;i++)for(let j=i+1;j<alive.length;j++){
       const a=alive[i],b=alive[j],dx=b.x-a.x,dy=b.y-a.y;
       const d=Math.hypot(dx,dy),min=a.radius+b.radius;
@@ -197,17 +200,17 @@
         if(Math.random()<.0025){
           const loser=Math.random()<.5?a:b;
           loser.alive=false;
-          status.textContent=`${loser.flag} ${loser.name} is out!`;
+          status.textContent=`${loser.name} is out!`;
         }
       }
     }
     elapsed+=dt;
-    // Gradually eliminate a random flag if the match runs long.
+    // Gradually eliminate a random truck brand if the match runs long.
     if(elapsed>18000 && Math.random()<.012){
       const candidates=balls.filter(b=>b.alive);
       if(candidates.length>2){
         const out=candidates[Math.floor(Math.random()*candidates.length)];
-        out.alive=false;status.textContent=`${out.flag} ${out.name} is out!`;
+        out.alive=false;status.textContent=`${out.name} is out!`;
       }
     }
     draw();
