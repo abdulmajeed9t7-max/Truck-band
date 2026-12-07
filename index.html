@@ -135,7 +135,7 @@
   <canvas id="gameCanvas"></canvas>
 
   <div class="status-bar">
-    <div class="out-badge" id="outBadge">⚡ Battle Started!</div>
+    <div class="out-badge" id="outBadge">⚡ Touch Border to Build Lines!</div>
   </div>
 
   <div class="winner-overlay" id="winnerOverlay">
@@ -162,7 +162,6 @@
     { id: 'IVECO', name: 'IVECO', color: '#10b981' }
   ];
 
-  // Pre-render each logo once onto an offscreen canvas for ultra-fast drawing
   const logoCache = {};
 
   function renderLogoToCanvas(id, size) {
@@ -316,12 +315,11 @@
   let gameOver = false;
   let lastSoundTime = 0;
 
-  const TOTAL_RAYS = 75;
   const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
   function playZapSound(freq = 400, dur = 0.04) {
     const now = performance.now();
-    if (now - lastSoundTime < 45) return; // Prevent audio queue lag
+    if (now - lastSoundTime < 45) return;
     lastSoundTime = now;
 
     if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -353,17 +351,17 @@
 
   function initGame() {
     players = [];
-    rays = [];
+    rays = []; // Start with ZERO lines
     particles = [];
     gameOver = false;
     winnerOverlay.style.display = 'none';
-    outBadgeEl.textContent = '⚡ Battle Started!';
+    outBadgeEl.textContent = '⚡ Touch Border to Build Lines!';
 
     brandsConfig.forEach((b, idx) => {
       const angle = (idx / brandsConfig.length) * Math.PI * 2 - Math.PI / 2;
-      const dist = arenaRadius * 0.45;
-      const speed = 4.6;
-      const moveAngle = Math.random() * Math.PI * 2;
+      const dist = arenaRadius * 0.35;
+      const speed = 4.7;
+      const moveAngle = angle + (Math.random() - 0.5) * 0.8;
       players.push({
         ...b,
         index: idx,
@@ -373,31 +371,19 @@
         vy: Math.sin(moveAngle) * speed,
         r: ballRadius,
         alive: true,
+        hasTouchedBorder: false, // Eliminates only after having built at least 1 line & losing all
         rayCount: 0
       });
     });
-
-    const raysPerBrand = Math.floor(TOTAL_RAYS / brandsConfig.length);
-    for (let i = 0; i < TOTAL_RAYS; i++) {
-      const ownerIdx = Math.floor(i / raysPerBrand) % brandsConfig.length;
-      const angle = (i / TOTAL_RAYS) * Math.PI * 2 - Math.PI / 2;
-      rays.push({
-        angle: angle,
-        ax: centerX + Math.cos(angle) * arenaRadius,
-        ay: centerY + Math.sin(angle) * arenaRadius,
-        owner: ownerIdx,
-        active: true
-      });
-    }
 
     updateScoreboard();
   }
 
   function updateScoreboard() {
     players.forEach(p => p.rayCount = 0);
-    rays.forEach(r => {
-      if (r.active) players[r.owner].rayCount++;
-    });
+    for (let i = 0; i < rays.length; i++) {
+      players[rays[i].owner].rayCount++;
+    }
 
     scoreboardEl.innerHTML = players.map(p => `
       <div class="score-pill ${p.alive ? '' : 'dead'}" style="border-color: ${p.color}">
@@ -441,11 +427,11 @@
       p.x += p.vx;
       p.y += p.vy;
 
-      p.vx += (Math.random() - 0.5) * 0.16;
-      p.vy += (Math.random() - 0.5) * 0.16;
+      p.vx += (Math.random() - 0.5) * 0.14;
+      p.vy += (Math.random() - 0.5) * 0.14;
 
       const speed = Math.hypot(p.vx, p.vy);
-      const targetSpeed = 4.6;
+      const targetSpeed = 4.7;
       if (speed > 0) {
         p.vx = (p.vx / speed) * targetSpeed;
         p.vy = (p.vy / speed) * targetSpeed;
@@ -455,18 +441,37 @@
       const dy = p.y - centerY;
       const dist = Math.hypot(dx, dy);
 
+      // Border collision: creates a new neon line anchored at the exact touch point
       if (dist + p.r >= arenaRadius) {
         const nx = dx / dist;
         const ny = dy / dist;
+
+        // Anchor point right on the circle's border
+        const anchorX = centerX + nx * arenaRadius;
+        const anchorY = centerY + ny * arenaRadius;
+
         p.x = centerX + nx * (arenaRadius - p.r);
         p.y = centerY + ny * (arenaRadius - p.r);
 
         const dot = p.vx * nx + p.vy * ny;
         p.vx -= 2 * dot * nx;
         p.vy -= 2 * dot * ny;
+
+        // Add new neon line on every border touch
+        rays.push({
+          ax: anchorX,
+          ay: anchorY,
+          owner: p.index
+        });
+        p.hasTouchedBorder = true;
+        scoreChanged = true;
+
+        spawnSparks(anchorX, anchorY, p.color);
+        playZapSound(520, 0.03);
       }
     });
 
+    // Ball-to-Ball bounce
     for (let i = 0; i < players.length; i++) {
       for (let j = i + 1; j < players.length; j++) {
         const p1 = players[i];
@@ -502,12 +507,13 @@
       }
     }
 
-    for (let rIdx = 0; rIdx < rays.length; rIdx++) {
+    // Check if enemy balls cut any existing neon lines
+    for (let rIdx = rays.length - 1; rIdx >= 0; rIdx--) {
       const ray = rays[rIdx];
-      if (!ray.active) continue;
       const owner = players[ray.owner];
       if (!owner.alive) {
-        ray.active = false;
+        rays.splice(rIdx, 1);
+        scoreChanged = true;
         continue;
       }
 
@@ -516,11 +522,11 @@
         if (!attacker.alive || attacker.index === ray.owner) continue;
 
         const d = distToSegment(attacker.x, attacker.y, owner.x, owner.y, ray.ax, ray.ay);
-        if (d < attacker.r * 0.9) {
-          ray.active = false;
+        if (d < attacker.r * 0.88) {
+          rays.splice(rIdx, 1);
           scoreChanged = true;
           spawnSparks(attacker.x, attacker.y, owner.color);
-          playZapSound(320 + Math.random() * 200, 0.035);
+          playZapSound(280 + Math.random() * 180, 0.035);
           break;
         }
       }
@@ -529,11 +535,12 @@
     if (scoreChanged) {
       updateScoreboard();
 
+      // Eliminate any brand that built lines and lost all of them
       players.forEach(p => {
-        if (p.alive && p.rayCount === 0) {
+        if (p.alive && p.hasTouchedBorder && p.rayCount === 0) {
           p.alive = false;
           outBadgeEl.innerHTML = `<span style="color:#ef4444">❌</span> ${p.name} ELIMINATED!`;
-          playZapSound(150, 0.2);
+          playZapSound(150, 0.22);
           updateScoreboard();
         }
       });
@@ -563,16 +570,16 @@
   function draw() {
     ctx.clearRect(0, 0, width, height);
 
-    // Outer Ring
+    // Outer Arena Ring
     ctx.beginPath();
     ctx.arc(centerX, centerY, arenaRadius, 0, Math.PI * 2);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    // Batch rays by brand owner so each brand only calls stroke() once per frame
-    ctx.lineWidth = 1.6;
-    ctx.globalAlpha = 0.82;
+    // Draw Neon Lines built on border touches
+    ctx.lineWidth = 1.8;
+    ctx.globalAlpha = 0.85;
     for (let bIdx = 0; bIdx < players.length; bIdx++) {
       const owner = players[bIdx];
       if (!owner.alive) continue;
@@ -581,7 +588,7 @@
       let hasLine = false;
       for (let rIdx = 0; rIdx < rays.length; rIdx++) {
         const ray = rays[rIdx];
-        if (ray.active && ray.owner === bIdx) {
+        if (ray.owner === bIdx) {
           ctx.moveTo(ray.ax, ray.ay);
           ctx.lineTo(owner.x, owner.y);
           hasLine = true;
@@ -605,7 +612,7 @@
     }
     ctx.globalAlpha = 1;
 
-    // Draw Cached Logos
+    // Draw Logos
     for (let i = 0; i < players.length; i++) {
       const p = players[i];
       if (!p.alive) continue;
