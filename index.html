@@ -34,7 +34,7 @@
 <body>
 <main class="app">
   <h1>Top 10 Powerful Countries Battle</h1>
-  <div class="sub">14 ball hits = OUT • Last country standing wins</div>
+  <div class="sub">14 ball hits = OUT • Always 1 champion left standing</div>
   <div class="arena-wrap"><canvas id="game" width="600" height="600"></canvas></div>
   <div class="controls">
     <button id="start">▶ Start</button>
@@ -69,6 +69,7 @@
   const flagCache = {};
 
   function getPowerPercent(b) {
+    if (!b.alive) return 0;
     const remaining = Math.max(0, MAX_HITS - b.hits);
     return Math.round((remaining / MAX_HITS) * 100);
   }
@@ -439,7 +440,6 @@
     ctx.strokeStyle = b.color;
     ctx.stroke();
 
-    // Power % badge at bottom of ball
     const pct = getPowerPercent(b);
     ctx.fillStyle = 'rgba(6, 8, 15, 0.88)';
     ctx.beginPath();
@@ -562,6 +562,11 @@
 
         const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
         const closingSpeed = -(rvx * nx + rvy * ny);
+
+        // Directional approach speed so one ball can land a stronger hit
+        const aIntoB = Math.max(0, a.vx * nx + a.vy * ny);
+        const bIntoA = Math.max(0, -(b.vx * nx + b.vy * ny));
+
         if (closingSpeed > 0) {
           const restitution = 0.96;
           const impulse = (1 + restitution) * closingSpeed / (1 / a.mass + 1 / b.mass);
@@ -575,23 +580,44 @@
         const previous = pairCooldown[key] ?? -10000;
         if (elapsed - previous > 550) {
           pairCooldown[key] = elapsed;
-          a.hits = Math.min(MAX_HITS, a.hits + 1);
-          b.hits = Math.min(MAX_HITS, b.hits + 1);
+
+          const currentAliveCount = balls.filter(x => x.alive).length;
+          const aWouldOut = (a.hits + 1) >= MAX_HITS;
+          const bWouldOut = (b.hits + 1) >= MAX_HITS;
+
+          // If only 2 balls are left and both would hit MAX_HITS together, spare the one with stronger hit / lower hits
+          if (currentAliveCount === 2 && aWouldOut && bWouldOut) {
+            if (a.hits < b.hits) {
+              a.hits = Math.min(MAX_HITS, a.hits + 1);
+              b.hits = MAX_HITS;
+            } else if (b.hits < a.hits) {
+              b.hits = Math.min(MAX_HITS, b.hits + 1);
+              a.hits = MAX_HITS;
+            } else if (aIntoB >= bIntoA) {
+              // a struck harder into b -> b goes out, a stays with 1 hit left
+              b.hits = MAX_HITS;
+              a.hits = MAX_HITS - 1;
+            } else {
+              a.hits = MAX_HITS;
+              b.hits = MAX_HITS - 1;
+            }
+          } else {
+            a.hits = Math.min(MAX_HITS, a.hits + 1);
+            b.hits = Math.min(MAX_HITS, b.hits + 1);
+          }
+
           a.flash = 150;
           b.flash = 150;
           hitUpdated = true;
 
-          const aPct = getPowerPercent(a);
-          const bPct = getPowerPercent(b);
-          status.textContent = `💥 ${a.name} (${aPct}%) vs ${b.name} (${bPct}%)`;
-
-          if (a.hits >= MAX_HITS) {
+          if (a.hits >= MAX_HITS && a.alive) {
             a.alive = false;
             status.textContent = `❌ ${a.name} is OUT (0% power left)!`;
-          }
-          if (b.hits >= MAX_HITS) {
+          } else if (b.hits >= MAX_HITS && b.alive) {
             b.alive = false;
             status.textContent = `❌ ${b.name} is OUT (0% power left)!`;
+          } else {
+            status.textContent = `💥 ${a.name} (${getPowerPercent(a)}%) vs ${b.name} (${getPowerPercent(b)}%)`;
           }
         }
       }
