@@ -4,18 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#050512">
-<title>Top 10 Powerful Countries Battle</title>
+<title>Top 10 Countries Wall Race</title>
 <style>
   *{box-sizing:border-box}
   body{
-    margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
-    background:radial-gradient(circle at 50% 35%,#15152e 0,#070713 48%,#020208 100%);
-    color:#fff;font-family:Arial,Helvetica,sans-serif;overflow:hidden
+    margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 35%,#15152e 0,#070713 55%,#020208 100%);
+    color:#fff;font-family:Arial,Helvetica,sans-serif;overflow:hidden;user-select:none
   }
-  .app{width:min(96vw,760px);display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px}
+  .app{width:min(96vw,780px);display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px}
   h1{font-size:clamp(18px,3.8vw,28px);margin:0;letter-spacing:1.5px;text-transform:uppercase;text-shadow:0 0 14px #5c8cff;text-align:center}
   .sub{color:#a9aecb;font-size:12px;margin-top:-6px;text-align:center}
-  .arena-wrap{width:min(86vw,640px);aspect-ratio:1;position:relative;filter:drop-shadow(0 0 18px #586dff55)}
+  .arena-wrap{width:min(94vw,720px);height:min(54vh,430px);position:relative;border-radius:16px;overflow:hidden;border:1px solid #334155;box-shadow:0 0 24px rgba(88,109,255,0.25)}
   canvas{width:100%;height:100%;display:block}
   .controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
   button{
@@ -25,23 +25,22 @@
   }
   button:hover{background:linear-gradient(135deg,#343a79,#171d42)}
   .status{font-size:13px;color:#d7dcff;min-height:18px;text-align:center}
-  .legend{display:flex;gap:6px 12px;flex-wrap:wrap;justify-content:center;max-width:700px}
+  .legend{display:flex;gap:6px 12px;flex-wrap:wrap;justify-content:center;max-width:720px}
   .legend span{font-size:11px;color:#dce0ff;white-space:nowrap}
   .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;box-shadow:0 0 6px currentColor}
-  @media(max-height:700px){.app{gap:8px;padding:8px}.arena-wrap{width:min(72vh,86vw)}}
 </style>
 </head>
 <body>
 <main class="app">
-  <h1>Top 10 Powerful Countries Battle</h1>
-  <div class="sub">Pakistan: 110% Power • Ball hit = -5% • Border touch = -1% • 1 champion left</div>
-  <div class="arena-wrap"><canvas id="game" width="600" height="600"></canvas></div>
+  <h1>Top 10 Countries Wall Race</h1>
+  <div class="sub">Race to the right • Hit walls & fall behind = OUT • Last country standing wins</div>
+  <div class="arena-wrap"><canvas id="game" width="720" height="430"></canvas></div>
   <div class="controls">
-    <button id="start">▶ Start</button>
+    <button id="start">▶ Start Race</button>
     <button id="pause">Ⅱ Pause</button>
     <button id="reset">↻ Restart</button>
   </div>
-  <div class="status" id="status">Press Start to begin</div>
+  <div class="status" id="status">Press Start Race to begin</div>
   <div class="legend" id="legend"></div>
 </main>
 <script>
@@ -50,258 +49,138 @@
   const ctx = canvas.getContext('2d');
   const status = document.getElementById('status');
   const legend = document.getElementById('legend');
-  const W = canvas.width, H = canvas.height, cx = W / 2, cy = H / 2, R = 272;
-
-  const BALL_HIT_DROP = 5;     // -5% per ball-to-ball collision for rivals
-  const PK_HIT_DROP = 4;       // Slightly lighter hit loss for Pakistan
-  const BORDER_HIT_DROP = 1;   // -1% per border bounce
+  const W = canvas.width, H = canvas.height;
+  const trackY = H * 0.74;
+  const ballRadius = 22;
 
   const countries = [
-    { id: 'PK', name: 'PAKISTAN', color: '#22c55e', startPower: 110 },
-    { id: 'US', name: 'USA', color: '#3b82f6', startPower: 100 },
-    { id: 'CN', name: 'CHINA', color: '#ef4444', startPower: 100 },
-    { id: 'RU', name: 'RUSSIA', color: '#60a5fa', startPower: 100 },
-    { id: 'IN', name: 'INDIA', color: '#f97316', startPower: 100 },
-    { id: 'KR', name: 'S. KOREA', color: '#38bdf8', startPower: 100 },
-    { id: 'UK', name: 'UK', color: '#a855f7', startPower: 100 },
-    { id: 'FR', name: 'FRANCE', color: '#818cf8', startPower: 100 },
-    { id: 'JP', name: 'JAPAN', color: '#f43f5e', startPower: 100 },
-    { id: 'TR', name: 'TURKIYE', color: '#fb7185', startPower: 100 }
+    { id: 'PK', name: 'PAKISTAN', color: '#22c55e', boost: 1.08 },
+    { id: 'US', name: 'USA', color: '#3b82f6', boost: 1.0 },
+    { id: 'CN', name: 'CHINA', color: '#ef4444', boost: 1.0 },
+    { id: 'RU', name: 'RUSSIA', color: '#60a5fa', boost: 1.0 },
+    { id: 'IN', name: 'INDIA', color: '#f97316', boost: 1.0 },
+    { id: 'KR', name: 'S. KOREA', color: '#38bdf8', boost: 1.0 },
+    { id: 'UK', name: 'UK', color: '#a855f7', boost: 1.0 },
+    { id: 'FR', name: 'FRANCE', color: '#818cf8', boost: 1.0 },
+    { id: 'JP', name: 'JAPAN', color: '#f43f5e', boost: 1.0 },
+    { id: 'TR', name: 'TURKIYE', color: '#fb7185', boost: 1.0 }
   ];
 
   const flagCache = {};
 
-  function getHitDrop(b) {
-    return b.id === 'PK' ? PK_HIT_DROP : BALL_HIT_DROP;
-  }
-
-  function getPowerPercent(b) {
-    if (!b.alive) return 0;
-    return Math.max(0, Math.min(110, Math.round(b.power)));
-  }
-
   function drawFlagArt(g, id, size) {
     const w = size, h = size;
     g.save();
-
     switch (id) {
       case 'PK': {
-        g.fillStyle = '#01411c';
-        g.fillRect(0, 0, w, h);
-        g.fillStyle = '#ffffff';
-        g.fillRect(0, 0, w * 0.25, h);
-
+        g.fillStyle = '#01411c'; g.fillRect(0, 0, w, h);
+        g.fillStyle = '#ffffff'; g.fillRect(0, 0, w * 0.25, h);
         const mx = w * 0.63, my = h * 0.5, mr = w * 0.21;
-        g.fillStyle = '#ffffff';
-        g.beginPath();
-        g.arc(mx, my, mr, 0, Math.PI * 2);
-        g.fill();
-
-        g.fillStyle = '#01411c';
-        g.beginPath();
-        g.arc(mx + mr * 0.26, my - mr * 0.16, mr * 0.85, 0, Math.PI * 2);
-        g.fill();
-
+        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(mx, my, mr, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#01411c'; g.beginPath(); g.arc(mx + mr * 0.26, my - mr * 0.16, mr * 0.85, 0, Math.PI * 2); g.fill();
         const sx = mx + mr * 0.42, sy = my - mr * 0.34, sr = mr * 0.28;
-        g.fillStyle = '#ffffff';
-        g.beginPath();
+        g.fillStyle = '#ffffff'; g.beginPath();
         for (let i = 0; i < 10; i++) {
           const rad = i % 2 === 0 ? sr : sr * 0.42;
           const ang = (i * Math.PI) / 5 - Math.PI / 2;
-          const px = sx + Math.cos(ang) * rad;
-          const py = sy + Math.sin(ang) * rad;
+          const px = sx + Math.cos(ang) * rad, py = sy + Math.sin(ang) * rad;
           if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
         }
-        g.closePath();
-        g.fill();
+        g.closePath(); g.fill();
         break;
       }
-
       case 'US': {
-        const stripes = 7;
-        const sh = h / stripes;
-        for (let i = 0; i < stripes; i++) {
-          g.fillStyle = i % 2 === 0 ? '#b91c1c' : '#ffffff';
-          g.fillRect(0, i * sh, w, sh + 0.5);
-        }
-        g.fillStyle = '#1e3a8a';
-        g.fillRect(0, 0, w * 0.5, h * 0.52);
-
+        const sh = h / 7;
+        for (let i = 0; i < 7; i++) { g.fillStyle = i % 2 === 0 ? '#b91c1c' : '#ffffff'; g.fillRect(0, i * sh, w, sh + 0.5); }
+        g.fillStyle = '#1e3a8a'; g.fillRect(0, 0, w * 0.5, h * 0.52);
         g.fillStyle = '#ffffff';
-        const dotsX = [0.12, 0.25, 0.38], dotsY = [0.13, 0.26, 0.39];
-        dotsY.forEach(dy => dotsX.forEach(dx => {
-          g.beginPath();
-          g.arc(w * dx, h * dy, w * 0.032, 0, Math.PI * 2);
-          g.fill();
+        [0.13, 0.26, 0.39].forEach(dy => [0.12, 0.25, 0.38].forEach(dx => {
+          g.beginPath(); g.arc(w * dx, h * dy, w * 0.032, 0, Math.PI * 2); g.fill();
         }));
         break;
       }
-
       case 'CN': {
-        g.fillStyle = '#dc2626';
-        g.fillRect(0, 0, w, h);
+        g.fillStyle = '#dc2626'; g.fillRect(0, 0, w, h);
         g.fillStyle = '#facc15';
         const sx = w * 0.28, sy = h * 0.36, sr = w * 0.14;
         g.beginPath();
         for (let i = 0; i < 10; i++) {
           const rad = i % 2 === 0 ? sr : sr * 0.42;
           const ang = (i * Math.PI) / 5 - Math.PI / 2;
-          const px = sx + Math.cos(ang) * rad;
-          const py = sy + Math.sin(ang) * rad;
+          const px = sx + Math.cos(ang) * rad, py = sy + Math.sin(ang) * rad;
           if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
         }
-        g.closePath();
-        g.fill();
-
-        const mini = [[0.52, 0.2], [0.6, 0.34], [0.6, 0.52], [0.5, 0.64]];
-        mini.forEach(([mx, my]) => {
-          g.beginPath();
-          g.arc(w * mx, h * my, w * 0.04, 0, Math.PI * 2);
-          g.fill();
+        g.closePath(); g.fill();
+        [[0.52, 0.2], [0.6, 0.34], [0.6, 0.52], [0.5, 0.64]].forEach(([mx, my]) => {
+          g.beginPath(); g.arc(w * mx, h * my, w * 0.04, 0, Math.PI * 2); g.fill();
         });
         break;
       }
-
       case 'RU': {
-        g.fillStyle = '#ffffff';
-        g.fillRect(0, 0, w, h / 3);
-        g.fillStyle = '#1d4ed8';
-        g.fillRect(0, h / 3, w, h / 3);
-        g.fillStyle = '#dc2626';
-        g.fillRect(0, (h * 2) / 3, w, h / 3);
+        g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h / 3);
+        g.fillStyle = '#1d4ed8'; g.fillRect(0, h / 3, w, h / 3);
+        g.fillStyle = '#dc2626'; g.fillRect(0, (h * 2) / 3, w, h / 3);
         break;
       }
-
       case 'IN': {
-        g.fillStyle = '#f97316';
-        g.fillRect(0, 0, w, h / 3);
-        g.fillStyle = '#ffffff';
-        g.fillRect(0, h / 3, w, h / 3);
-        g.fillStyle = '#16a34a';
-        g.fillRect(0, (h * 2) / 3, w, h / 3);
-
-        g.strokeStyle = '#1e3a8a';
-        g.lineWidth = w * 0.03;
-        g.beginPath();
-        g.arc(w / 2, h / 2, w * 0.13, 0, Math.PI * 2);
-        g.stroke();
+        g.fillStyle = '#f97316'; g.fillRect(0, 0, w, h / 3);
+        g.fillStyle = '#ffffff'; g.fillRect(0, h / 3, w, h / 3);
+        g.fillStyle = '#16a34a'; g.fillRect(0, (h * 2) / 3, w, h / 3);
+        g.strokeStyle = '#1e3a8a'; g.lineWidth = w * 0.03;
+        g.beginPath(); g.arc(w / 2, h / 2, w * 0.13, 0, Math.PI * 2); g.stroke();
         break;
       }
-
       case 'KR': {
-        g.fillStyle = '#ffffff';
-        g.fillRect(0, 0, w, h);
+        g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
         const r = w * 0.24;
-        g.save();
-        g.translate(w / 2, h / 2);
-        g.rotate(-0.55);
-
-        g.fillStyle = '#dc2626';
-        g.beginPath();
-        g.arc(0, 0, r, Math.PI, 0);
-        g.fill();
-
-        g.fillStyle = '#2563eb';
-        g.beginPath();
-        g.arc(0, 0, r, 0, Math.PI);
-        g.fill();
-
-        g.fillStyle = '#dc2626';
-        g.beginPath();
-        g.arc(-r / 2, 0, r / 2, 0, Math.PI * 2);
-        g.fill();
-
-        g.fillStyle = '#2563eb';
-        g.beginPath();
-        g.arc(r / 2, 0, r / 2, 0, Math.PI * 2);
-        g.fill();
+        g.save(); g.translate(w / 2, h / 2); g.rotate(-0.55);
+        g.fillStyle = '#dc2626'; g.beginPath(); g.arc(0, 0, r, Math.PI, 0); g.fill();
+        g.fillStyle = '#2563eb'; g.beginPath(); g.arc(0, 0, r, 0, Math.PI); g.fill();
+        g.fillStyle = '#dc2626'; g.beginPath(); g.arc(-r / 2, 0, r / 2, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#2563eb'; g.beginPath(); g.arc(r / 2, 0, r / 2, 0, Math.PI * 2); g.fill();
         g.restore();
         break;
       }
-
       case 'UK': {
-        g.fillStyle = '#1e3a8a';
-        g.fillRect(0, 0, w, h);
-        g.strokeStyle = '#ffffff';
-        g.lineWidth = w * 0.18;
-        g.beginPath();
-        g.moveTo(0, 0); g.lineTo(w, h);
-        g.moveTo(w, 0); g.lineTo(0, h);
-        g.stroke();
-
-        g.strokeStyle = '#dc2626';
-        g.lineWidth = w * 0.08;
-        g.beginPath();
-        g.moveTo(0, 0); g.lineTo(w, h);
-        g.moveTo(w, 0); g.lineTo(0, h);
-        g.stroke();
-
-        g.strokeStyle = '#ffffff';
-        g.lineWidth = w * 0.24;
-        g.beginPath();
-        g.moveTo(w / 2, 0); g.lineTo(w / 2, h);
-        g.moveTo(0, h / 2); g.lineTo(w, h / 2);
-        g.stroke();
-
-        g.strokeStyle = '#dc2626';
-        g.lineWidth = w * 0.14;
-        g.beginPath();
-        g.moveTo(w / 2, 0); g.lineTo(w / 2, h);
-        g.moveTo(0, h / 2); g.lineTo(w, h / 2);
-        g.stroke();
+        g.fillStyle = '#1e3a8a'; g.fillRect(0, 0, w, h);
+        g.strokeStyle = '#ffffff'; g.lineWidth = w * 0.18;
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke();
+        g.strokeStyle = '#dc2626'; g.lineWidth = w * 0.08;
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke();
+        g.strokeStyle = '#ffffff'; g.lineWidth = w * 0.24;
+        g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+        g.strokeStyle = '#dc2626'; g.lineWidth = w * 0.14;
+        g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
         break;
       }
-
       case 'FR': {
-        g.fillStyle = '#1d4ed8';
-        g.fillRect(0, 0, w / 3, h);
-        g.fillStyle = '#ffffff';
-        g.fillRect(w / 3, 0, w / 3, h);
-        g.fillStyle = '#dc2626';
-        g.fillRect((w * 2) / 3, 0, w / 3, h);
+        g.fillStyle = '#1d4ed8'; g.fillRect(0, 0, w / 3, h);
+        g.fillStyle = '#ffffff'; g.fillRect(w / 3, 0, w / 3, h);
+        g.fillStyle = '#dc2626'; g.fillRect((w * 2) / 3, 0, w / 3, h);
         break;
       }
-
       case 'JP': {
-        g.fillStyle = '#ffffff';
-        g.fillRect(0, 0, w, h);
-        g.fillStyle = '#dc2626';
-        g.beginPath();
-        g.arc(w / 2, h / 2, w * 0.28, 0, Math.PI * 2);
-        g.fill();
+        g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+        g.fillStyle = '#dc2626'; g.beginPath(); g.arc(w / 2, h / 2, w * 0.28, 0, Math.PI * 2); g.fill();
         break;
       }
-
       case 'TR': {
-        g.fillStyle = '#dc2626';
-        g.fillRect(0, 0, w, h);
+        g.fillStyle = '#dc2626'; g.fillRect(0, 0, w, h);
         const mx = w * 0.42, my = h * 0.5, mr = w * 0.22;
-        g.fillStyle = '#ffffff';
-        g.beginPath();
-        g.arc(mx, my, mr, 0, Math.PI * 2);
-        g.fill();
-
-        g.fillStyle = '#dc2626';
-        g.beginPath();
-        g.arc(mx + mr * 0.3, my, mr * 0.8, 0, Math.PI * 2);
-        g.fill();
-
+        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(mx, my, mr, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#dc2626'; g.beginPath(); g.arc(mx + mr * 0.3, my, mr * 0.8, 0, Math.PI * 2); g.fill();
         const sx = mx + mr * 0.68, sy = my, sr = mr * 0.34;
-        g.fillStyle = '#ffffff';
-        g.beginPath();
+        g.fillStyle = '#ffffff'; g.beginPath();
         for (let i = 0; i < 10; i++) {
           const rad = i % 2 === 0 ? sr : sr * 0.42;
           const ang = (i * Math.PI) / 5;
-          const px = sx + Math.cos(ang) * rad;
-          const py = sy + Math.sin(ang) * rad;
+          const px = sx + Math.cos(ang) * rad, py = sy + Math.sin(ang) * rad;
           if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
         }
-        g.closePath();
-        g.fill();
+        g.closePath(); g.fill();
         break;
       }
     }
-
     g.restore();
   }
 
@@ -309,36 +188,38 @@
     const size = Math.ceil(radius * 2.3);
     countries.forEach(c => {
       const oc = document.createElement('canvas');
-      oc.width = size;
-      oc.height = size;
+      oc.width = size; oc.height = size;
       const g = oc.getContext('2d');
-      const r = radius;
-
       g.save();
       g.translate(size / 2, size / 2);
-      g.beginPath();
-      g.arc(0, 0, r, 0, Math.PI * 2);
-      g.clip();
-      g.translate(-r, -r);
-      drawFlagArt(g, c.id, r * 2);
+      g.beginPath(); g.arc(0, 0, radius, 0, Math.PI * 2); g.clip();
+      g.translate(-radius, -radius);
+      drawFlagArt(g, c.id, radius * 2);
       g.restore();
-
       flagCache[c.id] = oc;
     });
   }
-
-  let balls = [], running = false, raf = 0, last = 0, winner = null, elapsed = 0, pairCooldown = {};
-  const ballRadius = 32;
   buildFlagCache(ballRadius);
+
+  let balls = [], walls = [], running = false, raf = 0, last = 0, winner = null, wallTimer = 0;
 
   function updateLegend() {
     legend.innerHTML = '';
     balls.forEach(b => {
       const s = document.createElement('span');
-      const pct = getPowerPercent(b);
       s.style.opacity = b.alive ? '1' : '0.35';
-      s.innerHTML = `<i class="dot" style="background:${b.color};color:${b.color}"></i>${b.name}: <b>${b.alive ? pct + '%' : 'OUT'}</b>`;
+      s.innerHTML = `<i class="dot" style="background:${b.color};color:${b.color}"></i>${b.name}: <b>${b.alive ? 'RACING' : 'OUT'}</b>`;
       legend.appendChild(s);
+    });
+  }
+
+  function spawnWall(xPos) {
+    const wallHeight = 52 + Math.random() * 42;
+    walls.push({
+      x: xPos,
+      y: trackY - wallHeight,
+      w: 10,
+      h: wallHeight
     });
   }
 
@@ -346,296 +227,197 @@
     cancelAnimationFrame(raf);
     running = false;
     winner = null;
-    elapsed = 0;
-    pairCooldown = {};
+    wallTimer = 0;
+    walls = [];
 
-    balls = countries.map((c, i) => {
-      const a = (-Math.PI / 2) + (Math.PI * 2 * i / countries.length);
-      const d = R * 0.55;
-      const aimAngle = a + Math.PI + (Math.random() - 0.5) * 0.9;
-      const startSpeed = 3.4;
-      return {
-        ...c,
-        x: cx + Math.cos(a) * d,
-        y: cy + Math.sin(a) * d,
-        vx: Math.cos(aimAngle) * startSpeed,
-        vy: Math.sin(aimAngle) * startSpeed,
-        radius: ballRadius,
-        alive: true,
-        power: c.startPower,
-        lastBorderHit: -10000,
-        flash: 0,
-        mass: c.id === 'PK' ? 1.15 : 1
-      };
-    });
+    // Initial walls along the right track (matching sketch)
+    for (let i = 0; i < 6; i++) {
+      spawnWall(250 + i * 95);
+    }
+
+    balls = countries.map((c, i) => ({
+      ...c,
+      x: 155 - i * 11,
+      y: trackY - ballRadius - ((i % 3) * 14),
+      vx: (2.7 + Math.random() * 1.1) * c.boost,
+      vy: -2 - Math.random() * 2,
+      r: ballRadius,
+      alive: true,
+      blockedTime: 0
+    }));
 
     updateLegend();
-    status.textContent = 'Press Start to begin (Pakistan starts at 110% power)';
+    status.textContent = 'Press Start Race — balls race right & hit walls!';
     draw();
   }
 
-  function drawBackground() {
+  function draw() {
     ctx.clearRect(0, 0, W, H);
-    const bg = ctx.createRadialGradient(cx, cy, 30, cx, cy, R + 30);
-    bg.addColorStop(0, '#15152b');
-    bg.addColorStop(0.72, '#09091a');
-    bg.addColorStop(1, '#03030b');
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#0b0e1f');
+    bg.addColorStop(1, '#04050d');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
+    // Horizontal race track line
     ctx.save();
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.strokeStyle = '#dbe7ff';
-    ctx.lineWidth = 5;
-    ctx.shadowColor = '#86aaff';
-    ctx.shadowBlur = 24;
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    for (let i = 0; i < 60; i++) {
-      const a = i * Math.PI * 2 / 60;
-      const inner = R - ((i % 5 === 0) ? 24 : 12);
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
-      ctx.lineTo(Math.cos(a) * (R - 3), Math.sin(a) * (R - 3));
-      ctx.strokeStyle = i % 5 === 0 ? '#aabaff88' : '#8c9acb35';
-      ctx.lineWidth = i % 5 === 0 ? 2 : 1;
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  function drawBeam(ball) {
-    if (!ball.alive) return;
-    const dx = ball.x - cx, dy = ball.y - cy;
-    const a = Math.atan2(dy, dx);
-    const spread = 0.36, steps = 8;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < steps; i++) {
-      const t = i / (steps - 1), ang = a - spread / 2 + t * spread;
-      const start = ball.radius * 0.5;
-      const end = R - 8;
-      const x1 = ball.x + Math.cos(ang) * start, y1 = ball.y + Math.sin(ang) * start;
-      const x2 = cx + Math.cos(ang) * end, y2 = cy + Math.sin(ang) * end;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.strokeStyle = ball.color;
-      ctx.globalAlpha = 0.14 + 0.28 * Math.sin(t * Math.PI);
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  function drawBall(b) {
-    if (!b.alive) return;
-    ctx.save();
-
-    const cached = flagCache[b.id];
-    if (cached) {
-      ctx.drawImage(cached, b.x - cached.width / 2, b.y - cached.height / 2);
-    }
-
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
-    ctx.lineWidth = b.id === 'PK' ? 4.5 : 3.5;
-    ctx.strokeStyle = b.color;
+    ctx.moveTo(24, trackY);
+    ctx.lineTo(W - 24, trackY);
     ctx.stroke();
 
-    const pct = getPowerPercent(b);
-    ctx.fillStyle = 'rgba(6, 8, 15, 0.88)';
-    ctx.beginPath();
-    ctx.roundRect(b.x - 18, b.y + b.radius - 13, 36, 13, 6);
-    ctx.fill();
-
-    ctx.fillStyle = pct > 55 ? '#35e58b' : pct > 25 ? '#ffb13b' : '#ff4d62';
-    ctx.font = 'bold 9.5px Arial';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(pct + '%', b.x, b.y + b.radius - 6.5);
-
-    if (b.flash > 0) {
-      ctx.globalAlpha = Math.min(1, b.flash / 140);
+    // Vertical stop walls along track
+    walls.forEach(w => {
+      ctx.fillStyle = '#f8fafc';
+      ctx.shadowColor = '#60a5fa';
+      ctx.shadowBlur = 10;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, b.radius + 7, 0, Math.PI * 2);
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
+      ctx.roundRect(w.x, w.y, w.w, w.h, 4);
+      ctx.fill();
+    });
     ctx.restore();
-  }
 
-  function draw() {
-    drawBackground();
-    balls.forEach(drawBeam);
-    balls.forEach(drawBall);
+    // Draw country balls
+    balls.forEach(b => {
+      if (!b.alive) return;
+      ctx.save();
+      const cached = flagCache[b.id];
+      if (cached) {
+        ctx.drawImage(cached, b.x - cached.width / 2, b.y - cached.height / 2);
+      }
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.lineWidth = b.id === 'PK' ? 4 : 3;
+      ctx.strokeStyle = b.color;
+      ctx.stroke();
+
+      // Short label tag above ball
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 9px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(b.id, b.x, b.y - b.r - 5);
+      ctx.restore();
+    });
+
     if (winner) {
       ctx.save();
       ctx.textAlign = 'center';
       ctx.shadowColor = winner.color;
-      ctx.shadowBlur = 25;
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 38px Arial';
-      ctx.fillText('🏆 ' + winner.name + ' WINS!', cx, cy);
+      ctx.shadowBlur = 22;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 34px Arial';
+      ctx.fillText('🏆 ' + winner.name + ' WINS THE RACE!', W / 2, H * 0.28);
       ctx.restore();
     }
   }
 
   function update(dt) {
     const scale = Math.min(dt / 16.67, 2);
-    elapsed += dt;
+    wallTimer += dt;
+
+    // Continuously scroll track & spawn new walls on the right so race stays exciting
+    const scrollSpeed = 1.15 * scale;
+    walls.forEach(w => { w.x -= scrollSpeed; });
+    walls = walls.filter(w => w.x + w.w > 20);
+
+    if (wallTimer > 950) {
+      wallTimer = 0;
+      spawnWall(W - 40);
+    }
+
     const alive = balls.filter(b => b.alive);
     if (alive.length <= 1) {
       if (alive.length === 1) {
         winner = alive[0];
-        status.textContent = `🏆 ${winner.name} wins with ${getPowerPercent(winner)}% power!`;
+        status.textContent = `🏆 ${winner.name} is the last country standing!`;
       }
       running = false;
       draw();
       return;
     }
 
-    let powerChanged = false;
+    const gravity = 0.26 * scale;
+    let eliminatedAny = false;
 
     alive.forEach(b => {
-      let nearest = null, bestDist = Infinity;
-      for (let k = 0; k < alive.length; k++) {
-        const other = alive[k];
-        if (other === b || !other.alive) continue;
-        const d = Math.hypot(other.x - b.x, other.y - b.y);
-        if (d < bestDist) { bestDist = d; nearest = other; }
-      }
-      if (nearest && bestDist > 1) {
-        const pull = 0.038 * scale;
-        b.vx += ((nearest.x - b.x) / bestDist) * pull;
-        b.vy += ((nearest.y - b.y) / bestDist) * pull;
-      }
+      // Shift back slowly with track scroll unless pushing forward
+      b.x -= scrollSpeed * 0.65;
+
+      // Slight speed wave so leaders and chasers swap places
+      const targetVx = (2.8 + Math.sin(performance.now() * 0.003 + b.x * 0.01) * 1.1) * b.boost;
+      b.vx += (targetVx - b.vx) * 0.08 * scale;
+      b.vy += gravity;
 
       b.x += b.vx * scale;
       b.y += b.vy * scale;
-      b.flash = Math.max(0, b.flash - dt);
 
-      const dx = b.x - cx, dy = b.y - cy;
-      const dist = Math.hypot(dx, dy) || 1;
-      const limit = R - b.radius - 6;
-      if (dist > limit) {
-        const nx = dx / dist, ny = dy / dist;
-        b.x = cx + nx * limit;
-        b.y = cy + ny * limit;
-        const vn = b.vx * nx + b.vy * ny;
-        if (vn > 0) {
-          const restitution = 0.96;
-          b.vx -= (1 + restitution) * vn * nx;
-          b.vy -= (1 + restitution) * vn * ny;
+      // Ground bounce on track
+      if (b.y + b.r >= trackY) {
+        b.y = trackY - b.r;
+        if (b.vy > 0) {
+          b.vy = -Math.max(2.6, Math.abs(b.vy) * 0.65);
+        }
+      }
 
-          if (elapsed - b.lastBorderHit > 400 && b.power > 5) {
-            b.lastBorderHit = elapsed;
-            b.power = Math.max(5, b.power - BORDER_HIT_DROP);
-            powerChanged = true;
+      // Check vertical stop walls
+      let hitWall = false;
+      for (let i = 0; i < walls.length; i++) {
+        const w = walls[i];
+        const withinX = b.x + b.r > w.x && b.x - b.r < w.x + w.w;
+        const withinY = b.y + b.r > w.y && b.y - b.r < w.y + w.h;
+        if (withinX && withinY) {
+          hitWall = true;
+          // Stop ball right against left face of wall
+          if (b.x < w.x + w.w / 2) {
+            b.x = w.x - b.r;
+            b.vx = Math.min(b.vx, 0.3);
           }
         }
       }
 
-      let speed = Math.hypot(b.vx, b.vy);
-      const minSpeed = 2.9, maxSpeed = 4.5;
-      if (speed < 0.01) {
-        const randA = Math.random() * Math.PI * 2;
-        b.vx = Math.cos(randA) * minSpeed;
-        b.vy = Math.sin(randA) * minSpeed;
-      } else if (speed < minSpeed) {
-        b.vx = (b.vx / speed) * minSpeed;
-        b.vy = (b.vy / speed) * minSpeed;
-      } else if (speed > maxSpeed) {
-        b.vx = (b.vx / speed) * maxSpeed;
-        b.vy = (b.vy / speed) * maxSpeed;
+      if (hitWall || b.x - b.r <= 28) {
+        b.blockedTime += dt;
+      } else {
+        b.blockedTime = Math.max(0, b.blockedTime - dt * 0.5);
+      }
+
+      // Keep within right boundary
+      if (b.x + b.r > W - 26) {
+        b.x = W - 26 - b.r;
+        b.vx = -Math.abs(b.vx) * 0.5;
+      }
+
+      // If stuck behind a wall too long or pushed off left edge, eliminate (keep at least 1 alive)
+      const currentlyAlive = balls.filter(x => x.alive).length;
+      if (currentlyAlive > 1 && (b.blockedTime > 1250 || b.x + b.r < 26)) {
+        b.alive = false;
+        eliminatedAny = true;
+        status.textContent = `❌ ${b.name} stopped by wall & OUT!`;
       }
     });
 
+    // Ball-to-ball push/bounce during race
     for (let i = 0; i < alive.length; i++) {
       for (let j = i + 1; j < alive.length; j++) {
         const a = alive[i], b = alive[j];
         if (!a.alive || !b.alive) continue;
         const dx = b.x - a.x, dy = b.y - a.y;
         const d = Math.hypot(dx, dy);
-        const min = a.radius + b.radius;
-        if (d >= min || d === 0) continue;
-
-        const nx = dx / d, ny = dy / d;
-        const overlap = min - d;
-        const totalMass = a.mass + b.mass;
-        a.x -= nx * overlap * (b.mass / totalMass);
-        a.y -= ny * overlap * (b.mass / totalMass);
-        b.x += nx * overlap * (a.mass / totalMass);
-        b.y += ny * overlap * (a.mass / totalMass);
-
-        const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
-        const closingSpeed = -(rvx * nx + rvy * ny);
-        const aIntoB = Math.max(0, a.vx * nx + a.vy * ny);
-        const bIntoA = Math.max(0, -(b.vx * nx + b.vy * ny));
-
-        if (closingSpeed > 0) {
-          const restitution = 0.96;
-          const impulse = (1 + restitution) * closingSpeed / (1 / a.mass + 1 / b.mass);
-          a.vx -= impulse * nx / a.mass;
-          a.vy -= impulse * ny / a.mass;
-          b.vx += impulse * nx / b.mass;
-          b.vy += impulse * ny / b.mass;
-        }
-
-        const key = i + ':' + j;
-        const previous = pairCooldown[key] ?? -10000;
-        if (elapsed - previous > 550) {
-          pairCooldown[key] = elapsed;
-
-          const dropA = getHitDrop(a);
-          const dropB = getHitDrop(b);
-          const currentAliveCount = balls.filter(x => x.alive).length;
-          const nextAPower = a.power - dropA;
-          const nextBPower = b.power - dropB;
-
-          if (currentAliveCount === 2 && nextAPower <= 0 && nextBPower <= 0) {
-            if (a.power > b.power) {
-              b.power = 0;
-              a.power = Math.max(dropA, a.power - dropA);
-            } else if (b.power > a.power) {
-              a.power = 0;
-              b.power = Math.max(dropB, b.power - dropB);
-            } else if (aIntoB >= bIntoA) {
-              b.power = 0;
-              a.power = dropA;
-            } else {
-              a.power = 0;
-              b.power = dropB;
-            }
-          } else {
-            a.power = Math.max(0, nextAPower);
-            b.power = Math.max(0, nextBPower);
-          }
-
-          a.flash = 150;
-          b.flash = 150;
-          powerChanged = true;
-
-          if (a.power <= 0 && a.alive) {
-            a.alive = false;
-            status.textContent = `❌ ${a.name} is OUT (0% power)!`;
-          } else if (b.power <= 0 && b.alive) {
-            b.alive = false;
-            status.textContent = `❌ ${b.name} is OUT (0% power)!`;
-          } else {
-            status.textContent = `💥 ${a.name} (${getPowerPercent(a)}%) vs ${b.name} (${getPowerPercent(b)}%)`;
-          }
+        const min = a.r + b.r;
+        if (d < min && d > 0) {
+          const nx = dx / d, ny = dy / d;
+          const overlap = (min - d) / 2;
+          a.x -= nx * overlap; a.y -= ny * overlap;
+          b.x += nx * overlap; b.y += ny * overlap;
+          a.vx -= nx * 0.35;
+          b.vx += nx * 0.35;
         }
       }
     }
 
-    if (powerChanged) updateLegend();
+    if (eliminatedAny) updateLegend();
     draw();
   }
 
@@ -656,14 +438,14 @@
     if (!running) {
       running = true;
       last = 0;
-      status.textContent = 'Battle in progress…';
+      status.textContent = 'Race in progress — watch the walls!';
       raf = requestAnimationFrame(loop);
     }
   });
   document.getElementById('pause').addEventListener('click', () => {
     running = false;
     cancelAnimationFrame(raf);
-    if (!winner) status.textContent = 'Paused — press Start to continue';
+    if (!winner) status.textContent = 'Race paused';
   });
   document.getElementById('reset').addEventListener('click', reset);
   reset();
