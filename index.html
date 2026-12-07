@@ -331,34 +331,44 @@
   let gameOver = false;
   let startTime = 0;
   let lastSoundTime = 0;
+  let audioCtx = null;
 
   const BUILD_PHASE_SEC = 12;
   const SHIELD_PHASE_SEC = 45;
 
-  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  function unlockAudio() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) {}
+  }
 
   function playZapSound(freq = 400, dur = 0.04, type = 'triangle') {
-    const now = performance.now();
-    if (now - lastSoundTime < 50) return;
-    lastSoundTime = now;
+    try {
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      const nowMs = performance.now();
+      if (nowMs - lastSoundTime < 55) return;
+      lastSoundTime = nowMs;
 
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + dur);
-    gain.gain.setValueAtTime(0.055, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + dur);
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + dur);
+      gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + dur);
+    } catch (e) {}
   }
 
   function resize() {
-    width = canvas.width = window.innerWidth;
-    height = canvas.height = window.innerHeight;
+    width = canvas.width = Math.max(300, window.innerWidth || 360);
+    height = canvas.height = Math.max(400, window.innerHeight || 640);
     centerX = width / 2;
     centerY = height / 2 + 18;
     arenaRadius = Math.min(width, height) * 0.43;
@@ -488,8 +498,7 @@
       const dy = p.y - centerY;
       const dist = Math.hypot(dx, dy);
 
-      // Border collision: builds neon lines at the exact touch point
-      if (dist + p.r >= arenaRadius) {
+      if (dist + p.r >= arenaRadius && dist > 0) {
         const nx = dx / dist;
         const ny = dy / dist;
         const baseAngle = Math.atan2(ny, nx);
@@ -525,7 +534,6 @@
       }
     });
 
-    // Strong Ball-to-Ball collision & bounce
     for (let i = 0; i < players.length; i++) {
       for (let j = i + 1; j < players.length; j++) {
         const p1 = players[i];
@@ -542,19 +550,17 @@
           const ny = dy / dist;
           const overlap = (minDist - dist) / 2 + 0.5;
 
-          // Push balls apart cleanly
           p1.x -= nx * overlap;
           p1.y -= ny * overlap;
           p2.x += nx * overlap;
           p2.y += ny * overlap;
 
-          // Relative velocity along collision normal
           const dvx = p2.vx - p1.vx;
           const dvy = p2.vy - p1.vy;
           const velAlongNormal = dvx * nx + dvy * ny;
 
           if (velAlongNormal < 0) {
-            const restitution = 1.05; // Energetic bounce
+            const restitution = 1.05;
             const impulse = -restitution * velAlongNormal / 2;
 
             p1.vx -= impulse * nx;
@@ -562,7 +568,6 @@
             p2.vx += impulse * nx;
             p2.vy += impulse * ny;
 
-            // Clash sparks & sound when balls collide
             if (now - p1.lastClashTime > 120 && now - p2.lastClashTime > 120) {
               p1.lastClashTime = now;
               p2.lastClashTime = now;
@@ -576,7 +581,6 @@
       }
     }
 
-    // Combat Mode: Cut enemy lines one by one with cooldown
     if (elapsedSec >= BUILD_PHASE_SEC) {
       for (let rIdx = rays.length - 1; rIdx >= 0; rIdx--) {
         const ray = rays[rIdx];
@@ -663,14 +667,12 @@
   function draw() {
     ctx.clearRect(0, 0, width, height);
 
-    // Outer Arena Ring
     ctx.beginPath();
     ctx.arc(centerX, centerY, arenaRadius, 0, Math.PI * 2);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    // Draw Neon Lines built on border touches
     ctx.lineWidth = 1.8;
     ctx.globalAlpha = 0.85;
     for (let bIdx = 0; bIdx < players.length; bIdx++) {
@@ -694,7 +696,6 @@
     }
     ctx.globalAlpha = 1;
 
-    // Sparks
     for (let i = 0; i < particles.length; i++) {
       const pt = particles[i];
       ctx.globalAlpha = pt.life;
@@ -705,34 +706,34 @@
     }
     ctx.globalAlpha = 1;
 
-    // Draw Logos
-‎    for (let i = 0; i < players.length; i++) {
-‎      const p = players[i];
-‎      if (!p.alive) continue;
-‎      const img = logoCache[p.id];
-‎      if (img) {
-‎        ctx.drawImage(img, p.x - img.width / 2, p.y - img.height / 2);
-‎      }
-‎    }
-‎  }
-‎
-‎  function loop() {
-‎    update();
-‎    draw();
-‎    requestAnimationFrame(loop);
-‎  }
-‎
-‎  function resetGame() {
-‎    initGame();
-‎  }
-‎
-‎  window.addEventListener('pointerdown', () => {
-‎    if (audioCtx.state === 'suspended') audioCtx.resume();
-‎  }, { once: true });
-‎
-‎  initGame();
-‎  loop();
-‎</script>
-‎</body>
-‎</html>
-‎
+    for (let i = 0; i < players.length; i++) {
+      const p = players[i];
+      if (!p.alive) continue;
+      const img = logoCache[p.id];
+      if (img) {
+        ctx.drawImage(img, p.x - img.width / 2, p.y - img.height / 2);
+      }
+    }
+  }
+
+  function loop() {
+    try {
+      update();
+      draw();
+    } catch (e) {}
+    requestAnimationFrame(loop);
+  }
+
+  function resetGame() {
+    unlockAudio();
+    initGame();
+  }
+
+  window.addEventListener('pointerdown', unlockAudio);
+  window.addEventListener('touchstart', unlockAudio, { passive: true });
+
+  initGame();
+  loop();
+</script>
+</body>
+</html>
