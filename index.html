@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Truck Brands Neon Laser Fight</title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  }
+  body {
+    background-color: #06080f;
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    height: 100vh;
+    overflow: hidden;
+    user-select: none;
+  }
+  .header {
+    text-align: center;
+    margin-top: 22px;
+    z-index: 10;
+  }
+  .header h1 {
+    font-size: 18px;
+    font-weight: 900;
+    color: #facc15;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    text-shadow: 0 0 12px rgba(250, 204, 21, 0.5);
+  }
+  .scoreboard {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 0 12px;
+  }
+  .score-pill {
+    background: rgba(15, 23, 42, 0.85);
+    border: 1.5px solid #334155;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: opacity 0.3s, transform 0.2s;
+  }
+  .score-pill.dead {
+    opacity: 0.3;
+    text-decoration: line-through;
+  }
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+  }
+  canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .status-bar {
+    margin-bottom: 26px;
+    z-index: 10;
+  }
+  .out-badge {
+    background: rgba(15, 23, 42, 0.92);
+    border: 1.5px solid #334155;
+    padding: 8px 20px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #f8fafc;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.7);
+  }
+  .winner-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(6, 8, 15, 0.9);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    text-align: center;
+    padding: 20px;
+  }
+  .winner-overlay h2 {
+    font-size: 24px;
+    color: #facc15;
+    margin-bottom: 14px;
+    text-transform: uppercase;
+  }
+  #winnerCanvas {
+    position: static;
+    width: 140px;
+    height: 140px;
+    margin-bottom: 12px;
+  }
+  .winner-title {
+    font-size: 28px;
+    font-weight: 900;
+    color: #ffffff;
+    margin-bottom: 24px;
+  }
+  button {
+    background: #38bdf8;
+    color: #0f172a;
+    border: none;
+    padding: 12px 30px;
+    font-size: 16px;
+    font-weight: 800;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 0 20px rgba(56, 189, 248, 0.5);
+  }
+</style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>VOLVO vs SCANIA vs MERCEDES vs MAN vs IVECO</h1>
+    <div class="scoreboard" id="scoreboard"></div>
+  </div>
+
+  <canvas id="gameCanvas"></canvas>
+
+  <div class="status-bar">
+    <div class="out-badge" id="outBadge">⚡ Cut Enemy Laser Rays to Eliminate!</div>
+  </div>
+
+  <div class="winner-overlay" id="winnerOverlay">
+    <h2>🏆 CHAMPION TRUCK BRAND 🏆</h2>
+    <canvas id="winnerCanvas" width="150" height="150"></canvas>
+    <div class="winner-title" id="winnerName">SCANIA</div>
+    <button onclick="resetGame()">PLAY AGAIN</button>
+  </div>
+
+<script>
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const scoreboardEl = document.getElementById('scoreboard');
+  const outBadgeEl = document.getElementById('outBadge');
+  const winnerOverlay = document.getElementById('winnerOverlay');
+  const winnerNameEl = document.getElementById('winnerName');
+  const winnerCanvas = document.getElementById('winnerCanvas');
+  const wCtx = winnerCanvas.getContext('2d');
+
+  // 5 Requested Truck Brands with Neon Laser Colors
+  const brandsConfig = [
+    { id: 'SCANIA', name: 'SCANIA', color: '#ff2a55', glow: '#ff2a55' },
+    { id: 'VOLVO', name: 'VOLVO', color: '#00d2ff', glow: '#00d2ff' },
+    { id: 'MERCEDES', name: 'MERCEDES', color: '#c084fc', glow: '#a855f7' },
+    { id: 'MAN', name: 'MAN', color: '#ff8c00', glow: '#ff8c00' },
+    { id: 'IVECO', name: 'IVECO', color: '#10b981', glow: '#10b981' }
+  ];
+
+  // Draw Original Graphical Brand Logos
+  function drawBrandLogo(c, id, x, y, r) {
+    c.save();
+    c.translate(x, y);
+
+    c.beginPath();
+    c.arc(0, 0, r, 0, Math.PI * 2);
+    c.fillStyle = '#ffffff';
+    c.fill();
+
+    c.save();
+    c.clip();
+
+    switch (id) {
+      case 'MERCEDES': {
+        const grad = c.createRadialGradient(0, -r * 0.3, r * 0.1, 0, 0, r);
+        grad.addColorStop(0, '#334155');
+        grad.addColorStop(1, '#0f172a');
+        c.fillStyle = grad;
+        c.fillRect(-r, -r, r * 2, r * 2);
+
+        c.strokeStyle = '#e2e8f0';
+        c.lineWidth = r * 0.11;
+        c.beginPath();
+        c.arc(0, 0, r * 0.84, 0, Math.PI * 2);
+        c.stroke();
+
+        c.fillStyle = '#f8fafc';
+        for (let i = 0; i < 3; i++) {
+          c.save();
+          c.rotate((i * 120 * Math.PI) / 180);
+          c.beginPath();
+          c.moveTo(0, -r * 0.82);
+          c.lineTo(r * 0.13, -r * 0.1);
+          c.lineTo(0, 0);
+          c.closePath();
+          c.fill();
+
+          c.fillStyle = '#94a3b8';
+          c.beginPath();
+          c.moveTo(0, -r * 0.82);
+          c.lineTo(-r * 0.13, -r * 0.1);
+          c.lineTo(0, 0);
+          c.closePath();
+          c.fill();
+          c.restore();
+        }
+        break;
+      }
+
+      case 'VOLVO': {
+        c.fillStyle = '#f1f5f9';
+        c.fillRect(-r, -r, r * 2, r * 2);
+
+        c.strokeStyle = '#1e3a8a';
+        c.lineWidth = r * 0.16;
+        c.beginPath();
+        c.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+        c.stroke();
+
+        c.strokeStyle = '#1e3a8a';
+        c.lineWidth = r * 0.13;
+        c.beginPath();
+        c.moveTo(-r * 0.55, r * 0.55);
+        c.lineTo(r * 0.62, -r * 0.62);
+        c.stroke();
+
+        c.fillStyle = '#1e3a8a';
+        c.beginPath();
+        c.moveTo(r * 0.72, -r * 0.72);
+        c.lineTo(r * 0.35, -r * 0.68);
+        c.lineTo(r * 0.68, -r * 0.35);
+        c.closePath();
+        c.fill();
+
+        c.fillStyle = '#1d4ed8';
+        c.fillRect(-r * 0.92, -r * 0.21, r * 1.84, r * 0.42);
+        c.fillStyle = '#ffffff';
+        c.font = `900 ${Math.max(6, Math.floor(r * 0.33))}px Arial`;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('VOLVO', 0, 1);
+        break;
+      }
+
+      case 'SCANIA': {
+        c.fillStyle = '#0f294a';
+        c.fillRect(-r, -r, r * 2, r * 2);
+
+        c.strokeStyle = '#dc2626';
+        c.lineWidth = r * 0.12;
+        c.beginPath();
+        c.arc(0, 0, r * 0.84, 0, Math.PI * 2);
+        c.stroke();
+
+        c.fillStyle = '#facc15';
+        c.beginPath();
+        c.moveTo(-r * 0.32, -r * 0.36);
+        c.lineTo(-r * 0.38, -r * 0.62);
+        c.lineTo(-r * 0.15, -r * 0.48);
+        c.lineTo(0, -r * 0.68);
+        c.lineTo(r * 0.15, -r * 0.48);
+        c.lineTo(r * 0.38, -r * 0.62);
+        c.lineTo(r * 0.32, -r * 0.36);
+        c.closePath();
+        c.fill();
+
+        c.fillStyle = '#ef4444';
+        c.beginPath();
+        c.arc(0, r * 0.04, r * 0.38, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = '#facc15';
+        c.beginPath();
+        c.moveTo(r * 0.25, -r * 0.05);
+        c.lineTo(r * 0.56, r * 0.05);
+        c.lineTo(r * 0.25, r * 0.18);
+        c.closePath();
+        c.fill();
+
+        c.fillStyle = '#ffffff';
+        c.font = `900 ${Math.max(5, Math.floor(r * 0.26))}px Arial`;
+        c.textAlign = 'center';
+        c.fillText('SCANIA', 0, r * 0.68);
+        break;
+      }
+
+      case 'MAN': {
+        c.fillStyle = '#1e293b';
+        c.fillRect(-r, -r, r * 2, r * 2);
+
+        c.fillStyle = '#cbd5e1';
+        c.beginPath();
+        c.arc(0, -r * 0.22, r * 0.48, Math.PI, 0);
+        c.fill();
+
+        c.fillStyle = '#ffffff';
+        c.font = `900 ${Math.max(7, Math.floor(r * 0.52))}px Arial Black, Arial`;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('MAN', 0, r * 0.25);
+        break;
+      }
+
+      case 'IVECO': {
+        c.fillStyle = '#1d4ed8';
+        c.fillRect(-r, -r, r * 2, r * 2);
+
+        c.fillStyle = '#ffffff';
+        c.font = `900 ${Math.max(6, Math.floor(r * 0.44))}px Arial Black, Arial`;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('IVECO', 0, 1);
+        break;
+      }
+    }
+
+    c.restore();
+
+    c.beginPath();
+    c.arc(0, 0, r, 0, Math.PI * 2);
+    c.lineWidth = 2;
+    c.strokeStyle = '#ffffff';
+    c.stroke();
+
+    c.restore();
+  }
+
+  let width, height, centerX, centerY, arenaRadius;
+  let players = [];
+  let rays = [];
+  let particles = [];
+  let gameOver = false;
+
+  const TOTAL_RAYS = 140; // Total neon laser spokes around the circle
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  function playZapSound(freq = 440, dur = 0.05) {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(110, audioCtx.currentTime + dur);
+    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  }
+
+  function resize() {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+    centerX = width / 2;
+    centerY = height / 2 + 15;
+    arenaRadius = Math.min(width, height) * 0.43;
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+
+  function initGame() {
+    players = [];
+    rays = [];
+    particles = [];
+    gameOver = false;
+    winnerOverlay.style.display = 'none';
+    outBadgeEl.textContent = '⚡ Battle Started!';
+
+    const ballRadius = Math.max(15, Math.min(width, height) * 0.032);
+
+    brandsConfig.forEach((b, idx) => {
+      const angle = (idx / brandsConfig.length) * Math.PI * 2 - Math.PI / 2;
+      const dist = arenaRadius * 0.45;
+      const speed = 4.2;
+      const moveAngle = Math.random() * Math.PI * 2;
+      players.push({
+        ...b,
+        index: idx,
+        x: centerX + Math.cos(angle) * dist,
+        y: centerY + Math.sin(angle) * dist,
+        vx: Math.cos(moveAngle) * speed,
+        vy: Math.sin(moveAngle) * speed,
+        r: ballRadius,
+        alive: true,
+        rayCount: 0
+      });
+    });
+
+    // Distribute perimeter laser anchors evenly among the 5 brands
+    const raysPerBrand = Math.floor(TOTAL_RAYS / brandsConfig.length);
+    for (let i = 0; i < TOTAL_RAYS; i++) {
+      const ownerIdx = Math.floor(i / raysPerBrand) % brandsConfig.length;
+      const angle = (i / TOTAL_RAYS) * Math.PI * 2 - Math.PI / 2;
+      rays.push({
+        angle: angle,
+        owner: ownerIdx,
+        active: true
+      });
+    }
+
+    updateScoreboard();
+  }
+
+  function updateScoreboard() {
+    players.forEach(p => p.rayCount = 0);
+    rays.forEach(r => {
+      if (r.active) players[r.owner].rayCount++;
+    });
+
+    scoreboardEl.innerHTML = players.map(p => `
+      <div class="score-pill ${p.alive ? '' : 'dead'}" style="border-color: ${p.color}">
+        <span class="dot" style="background: ${p.color}; box-shadow: 0 0 6px ${p.color}"></span>
+        <span>${p.name}: ${p.rayCount}</span>
+      </div>
+    `).join('');
+  }
+
+  // Distance from point (px, py) to line segment (x1, y1)-(x2, y2)
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+    if (l2 === 0) return Math.hypot(px - x1, py - y1);
+    let t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
+  }
+
+  function spawnSparks(x, y, color) {
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 1.5 + Math.random() * 3.5;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 1,
+        color
+      });
+    }
+  }
+
+  function update() {
+    let scoreChanged = false;
+
+    // Move players & bounce inside neon ring
+    players.forEach(p => {
+      if (!p.alive) return;
+
+      p.x += p.vx;
+      p.y += p.vy;
+
+      // Slight random turbulence so paths keep crossing rays
+      p.vx += (Math.random() - 0.5) * 0.14;
+      p.vy += (Math.random() - 0.5) * 0.14;
+
+      // Maintain constant energetic speed
+      const speed = Math.hypot(p.vx, p.vy);
+      const targetSpeed = 4.3;
+      if (speed > 0) {
+        p.vx = (p.vx / speed) * targetSpeed;
+        p.vy = (p.vy / speed) * targetSpeed;
+      }
+
+      const dx = p.x - centerX;
+      const dy = p.y - centerY;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist + p.r >= arenaRadius) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        p.x = centerX + nx * (arenaRadius - p.r);
+        p.y = centerY + ny * (arenaRadius - p.r);
+
+        const dot = p.vx * nx + p.vy * ny;
+        p.vx -= 2 * dot * nx;
+        p.vy -= 2 * dot * ny;
+      }
+    });
+
+    // Ball-to-Ball elastic bounce
+    for (let i = 0; i < players.length; i++) {
+      for (let j = i + 1; j < players.length; j++) {
+        const p1 = players[i];
+        const p2 = players[j];
+        if (!p1.alive || !p2.alive) continue;
+
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = p1.r + p2.r;
+
+        if (dist < minDist && dist > 0) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const overlap = (minDist - dist) / 2;
+
+          p1.x -= nx * overlap;
+          p1.y -= ny * overlap;
+          p2.x += nx * overlap;
+          p2.y += ny * overlap;
+
+          const dvx = p2.vx - p1.vx;
+          const dvy = p2.vy - p1.vy;
+          const vel = dvx * nx + dvy * ny;
+
+          if (vel < 0) {
+            p1.vx += vel * nx;
+            p1.vy += vel * ny;
+            p2.vx -= vel * nx;
+            p2.vy -= vel * ny;
+          }
+        }
+      }
+    }
+
+    // Check if any ball slices through an enemy's laser ray
+    rays.forEach(ray => {
+      if (!ray.active) return;
+      const owner = players[ray.owner];
+      if (!owner.alive) {
+        ray.active = false;
+        return;
+      }
+
+      const ax = centerX + Math.cos(ray.angle) * arenaRadius;
+      const ay = centerY + Math.sin(ray.angle) * arenaRadius;
+
+      for (let i = 0; i < players.length; i++) {
+        const attacker = players[i];
+        if (!attacker.alive || attacker.index === ray.owner) continue;
+
+        // Check collision between attacker ball and ray segment (owner -> anchor)
+        const d = distToSegment(attacker.x, attacker.y, owner.x, owner.y, ax, ay);
+        if (d < attacker.r * 0.88) {
+          ray.active = false;
+          scoreChanged = true;
+          spawnSparks(attacker.x, attacker.y, owner.color);
+          playZapSound(300 + Math.random() * 250, 0.04);
+          break;
+        }
+      }
+    });
+
+    if (scoreChanged) {
+      updateScoreboard();
+
+      // Check eliminations
+      players.forEach(p => {
+        if (p.alive && p.rayCount === 0) {
+          p.alive = false;
+          outBadgeEl.innerHTML = `<span style="color:#ef4444">❌</span> ${p.name} ELIMINATED!`;
+          playZapSound(150, 0.25);
+          updateScoreboard();
+        }
+      });
+
+      const alivePlayers = players.filter(p => p.alive);
+      if (alivePlayers.length === 1 && !gameOver) {
+        gameOver = true;
+        const champ = alivePlayers[0];
+        setTimeout(() => {
+          winnerNameEl.textContent = champ.name;
+          wCtx.clearRect(0, 0, 150, 150);
+          drawBrandLogo(wCtx, champ.id, 75, 75, 65);
+          winnerOverlay.style.display = 'flex';
+          playZapSound(580, 0.35);
+        }, 650);
+      }
+    }
+
+    // Update spark particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx;
+      pt.y += pt.vy;
+      pt.life -= 0.045;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, width, height);
+
+    // Outer Glowing Arena Circle
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, arenaRadius, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 3;
+    ctx.shadowColor = '#38bdf8';
+    ctx.shadowBlur = 15;
+    ctx.stroke();
+    ctx.restore();
+
+    // Draw Active Neon Laser Rays from Perimeter to Each Truck Ball
+    rays.forEach(ray => {
+      if (!ray.active) return;
+      const owner = players[ray.owner];
+      if (!owner.alive) return;
+
+      const ax = centerX + Math.cos(ray.angle) * arenaRadius;
+      const ay = centerY + Math.sin(ray.angle) * arenaRadius;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(owner.x, owner.y);
+      ctx.strokeStyle = owner.color;
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = 0.85;
+      ctx.shadowColor = owner.glow;
+      ctx.shadowBlur = 8;
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Draw Sparks
+    particles.forEach(pt => {
+      ctx.save();
+      ctx.globalAlpha = pt.life;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // Draw Alive Truck Brand Logos
+    players.forEach(p => {
+      if (!p.alive) return;
+
+      ctx.save();
+      ctx.shadowColor = p.glow;
+      ctx.shadowBlur = 16;
+      drawBrandLogo(ctx, p.id, p.x, p.y, p.r);
+      ctx.restore();
+    });
+  }
+
+  function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  function resetGame() {
+    initGame();
+  }
+
+  window.addEventListener('pointerdown', () => {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }, { once: true });
+
+  initGame();
+  loop();
+</script>
+</body>
+  </html>
+  
