@@ -24,42 +24,49 @@
   }
   .header {
     text-align: center;
-    margin-top: 22px;
+    margin-top: 18px;
     z-index: 10;
   }
   .header h1 {
-    font-size: 17px;
+    font-size: 16px;
     font-weight: 900;
     color: #facc15;
     letter-spacing: 0.8px;
     text-transform: uppercase;
   }
+  .timer-bar {
+    font-size: 13px;
+    font-weight: 800;
+    color: #38bdf8;
+    margin-top: 4px;
+    letter-spacing: 1px;
+  }
   .scoreboard {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 7px;
-    margin-top: 10px;
-    padding: 0 12px;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 0 10px;
   }
   .score-pill {
     background: rgba(15, 23, 42, 0.85);
     border: 1.5px solid #334155;
-    padding: 4px 10px;
+    padding: 4px 9px;
     border-radius: 999px;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 800;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
   }
   .score-pill.dead {
     opacity: 0.28;
     text-decoration: line-through;
   }
   .dot {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
   }
   canvas {
@@ -70,15 +77,15 @@
     height: 100%;
   }
   .status-bar {
-    margin-bottom: 26px;
+    margin-bottom: 24px;
     z-index: 10;
   }
   .out-badge {
     background: rgba(15, 23, 42, 0.92);
     border: 1.5px solid #334155;
-    padding: 8px 20px;
+    padding: 8px 18px;
     border-radius: 999px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 700;
     color: #f8fafc;
   }
@@ -111,7 +118,12 @@
     font-size: 28px;
     font-weight: 900;
     color: #ffffff;
-    margin-bottom: 24px;
+    margin-bottom: 8px;
+  }
+  .winner-time {
+    font-size: 15px;
+    color: #94a3b8;
+    margin-bottom: 22px;
   }
   button {
     background: #38bdf8;
@@ -129,19 +141,21 @@
 
   <div class="header">
     <h1>VOLVO vs SCANIA vs MERCEDES vs MAN vs IVECO</h1>
+    <div class="timer-bar" id="timerDisplay">⏱ 00:00 • BUILD PHASE</div>
     <div class="scoreboard" id="scoreboard"></div>
   </div>
 
   <canvas id="gameCanvas"></canvas>
 
   <div class="status-bar">
-    <div class="out-badge" id="outBadge">⚡ Touch Border to Build Lines!</div>
+    <div class="out-badge" id="outBadge">🛡️ Building Neon Lines (12s Safe)...</div>
   </div>
 
   <div class="winner-overlay" id="winnerOverlay">
     <h2>🏆 CHAMPION TRUCK BRAND 🏆</h2>
     <img id="winnerImg" alt="Winner Logo">
     <div class="winner-title" id="winnerName">SCANIA</div>
+    <div class="winner-time" id="winnerTime">Battle Time: 01:05</div>
     <button onclick="resetGame()">PLAY AGAIN</button>
   </div>
 
@@ -150,8 +164,10 @@
   const ctx = canvas.getContext('2d');
   const scoreboardEl = document.getElementById('scoreboard');
   const outBadgeEl = document.getElementById('outBadge');
+  const timerDisplayEl = document.getElementById('timerDisplay');
   const winnerOverlay = document.getElementById('winnerOverlay');
   const winnerNameEl = document.getElementById('winnerName');
+  const winnerTimeEl = document.getElementById('winnerTime');
   const winnerImgEl = document.getElementById('winnerImg');
 
   const brandsConfig = [
@@ -313,13 +329,17 @@
   let rays = [];
   let particles = [];
   let gameOver = false;
+  let startTime = 0;
   let lastSoundTime = 0;
+
+  const BUILD_PHASE_SEC = 12; // First 12s: build lines safely without elimination
+  const SHIELD_PHASE_SEC = 45; // Up to 45s: brands get 1 extra life if wiped out early
 
   const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
   function playZapSound(freq = 400, dur = 0.04) {
     const now = performance.now();
-    if (now - lastSoundTime < 45) return;
+    if (now - lastSoundTime < 55) return;
     lastSoundTime = now;
 
     if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -328,7 +348,7 @@
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
     osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + dur);
-    gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
     osc.connect(gain);
     gain.connect(audioCtx.destination);
@@ -340,7 +360,7 @@
     width = canvas.width = window.innerWidth;
     height = canvas.height = window.innerHeight;
     centerX = width / 2;
-    centerY = height / 2 + 15;
+    centerY = height / 2 + 18;
     arenaRadius = Math.min(width, height) * 0.43;
     ballRadius = Math.max(15, Math.min(width, height) * 0.032);
     buildLogoCache(ballRadius);
@@ -349,18 +369,25 @@
   window.addEventListener('resize', resize);
   resize();
 
+  function formatTime(sec) {
+    const m = Math.floor(sec / 60).toString().padStart(2, '0');
+    const s = Math.floor(sec % 60).toString().padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
   function initGame() {
     players = [];
-    rays = []; // Start with ZERO lines
+    rays = [];
     particles = [];
     gameOver = false;
+    startTime = performance.now();
     winnerOverlay.style.display = 'none';
-    outBadgeEl.textContent = '⚡ Touch Border to Build Lines!';
+    outBadgeEl.textContent = '🛡️ Building Neon Lines (12s Safe)...';
 
     brandsConfig.forEach((b, idx) => {
       const angle = (idx / brandsConfig.length) * Math.PI * 2 - Math.PI / 2;
       const dist = arenaRadius * 0.35;
-      const speed = 4.7;
+      const speed = 4.3;
       const moveAngle = angle + (Math.random() - 0.5) * 0.8;
       players.push({
         ...b,
@@ -371,7 +398,9 @@
         vy: Math.sin(moveAngle) * speed,
         r: ballRadius,
         alive: true,
-        hasTouchedBorder: false, // Eliminates only after having built at least 1 line & losing all
+        hasTouchedBorder: false,
+        extraLifeUsed: false,
+        lastCutTime: 0,
         rayCount: 0
       });
     });
@@ -404,7 +433,7 @@
   }
 
   function spawnSparks(x, y, color) {
-    if (particles.length > 80) return;
+    if (particles.length > 70) return;
     for (let i = 0; i < 4; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 1.5 + Math.random() * 3;
@@ -419,6 +448,23 @@
   }
 
   function update() {
+    const now = performance.now();
+    const elapsedSec = (now - startTime) / 1000;
+
+    if (!gameOver) {
+      let phaseLabel = 'BUILD PHASE';
+      if (elapsedSec >= SHIELD_PHASE_SEC) {
+        phaseLabel = 'FINAL SUDDEN DEATH';
+      } else if (elapsedSec >= BUILD_PHASE_SEC) {
+        phaseLabel = 'COMBAT MODE';
+      }
+      timerDisplayEl.textContent = `⏱ ${formatTime(elapsedSec)} • ${phaseLabel}`;
+
+      if (elapsedSec >= BUILD_PHASE_SEC && elapsedSec < BUILD_PHASE_SEC + 0.1) {
+        outBadgeEl.textContent = '⚔️ COMBAT STARTED! Cut Enemy Lines!';
+      }
+    }
+
     let scoreChanged = false;
 
     players.forEach(p => {
@@ -431,7 +477,7 @@
       p.vy += (Math.random() - 0.5) * 0.14;
 
       const speed = Math.hypot(p.vx, p.vy);
-      const targetSpeed = 4.7;
+      const targetSpeed = 4.3;
       if (speed > 0) {
         p.vx = (p.vx / speed) * targetSpeed;
         p.vy = (p.vy / speed) * targetSpeed;
@@ -441,14 +487,11 @@
       const dy = p.y - centerY;
       const dist = Math.hypot(dx, dy);
 
-      // Border collision: creates a new neon line anchored at the exact touch point
+      // Border collision: builds a cluster of 4 neon lines (capped at 32 per brand for smooth FPS)
       if (dist + p.r >= arenaRadius) {
         const nx = dx / dist;
         const ny = dy / dist;
-
-        // Anchor point right on the circle's border
-        const anchorX = centerX + nx * arenaRadius;
-        const anchorY = centerY + ny * arenaRadius;
+        const baseAngle = Math.atan2(ny, nx);
 
         p.x = centerX + nx * (arenaRadius - p.r);
         p.y = centerY + ny * (arenaRadius - p.r);
@@ -457,15 +500,25 @@
         p.vx -= 2 * dot * nx;
         p.vy -= 2 * dot * ny;
 
-        // Add new neon line on every border touch
-        rays.push({
-          ax: anchorX,
-          ay: anchorY,
-          owner: p.index
-        });
-        p.hasTouchedBorder = true;
-        scoreChanged = true;
+        if (p.rayCount < 32) {
+          const offsets = [-0.045, -0.015, 0.015, 0.045];
+          offsets.forEach(off => {
+            if (p.rayCount < 32) {
+              const a = baseAngle + off;
+              rays.push({
+                ax: centerX + Math.cos(a) * arenaRadius,
+                ay: centerY + Math.sin(a) * arenaRadius,
+                owner: p.index
+              });
+              p.rayCount++;
+            }
+          });
+          p.hasTouchedBorder = true;
+          scoreChanged = true;
+        }
 
+        const anchorX = centerX + nx * arenaRadius;
+        const anchorY = centerY + ny * arenaRadius;
         spawnSparks(anchorX, anchorY, p.color);
         playZapSound(520, 0.03);
       }
@@ -507,27 +560,33 @@
       }
     }
 
-    // Check if enemy balls cut any existing neon lines
-    for (let rIdx = rays.length - 1; rIdx >= 0; rIdx--) {
-      const ray = rays[rIdx];
-      const owner = players[ray.owner];
-      if (!owner.alive) {
-        rays.splice(rIdx, 1);
-        scoreChanged = true;
-        continue;
-      }
-
-      for (let i = 0; i < players.length; i++) {
-        const attacker = players[i];
-        if (!attacker.alive || attacker.index === ray.owner) continue;
-
-        const d = distToSegment(attacker.x, attacker.y, owner.x, owner.y, ray.ax, ray.ay);
-        if (d < attacker.r * 0.88) {
+    // Combat Mode: Cut enemy lines one by one with cooldown so game lasts ~1 minute
+    if (elapsedSec >= BUILD_PHASE_SEC) {
+      for (let rIdx = rays.length - 1; rIdx >= 0; rIdx--) {
+        const ray = rays[rIdx];
+        const owner = players[ray.owner];
+        if (!owner.alive) {
           rays.splice(rIdx, 1);
           scoreChanged = true;
-          spawnSparks(attacker.x, attacker.y, owner.color);
-          playZapSound(280 + Math.random() * 180, 0.035);
-          break;
+          continue;
+        }
+
+        for (let i = 0; i < players.length; i++) {
+          const attacker = players[i];
+          if (!attacker.alive || attacker.index === ray.owner) continue;
+
+          // Attacker can cut max 1 line every 180ms to pace the battle
+          if (now - attacker.lastCutTime < 180) continue;
+
+          const d = distToSegment(attacker.x, attacker.y, owner.x, owner.y, ray.ax, ray.ay);
+          if (d < attacker.r * 0.85) {
+            rays.splice(rIdx, 1);
+            attacker.lastCutTime = now;
+            scoreChanged = true;
+            spawnSparks(attacker.x, attacker.y, owner.color);
+            playZapSound(280 + Math.random() * 180, 0.035);
+            break;
+          }
         }
       }
     }
@@ -535,22 +594,42 @@
     if (scoreChanged) {
       updateScoreboard();
 
-      // Eliminate any brand that built lines and lost all of them
-      players.forEach(p => {
-        if (p.alive && p.hasTouchedBorder && p.rayCount === 0) {
-          p.alive = false;
-          outBadgeEl.innerHTML = `<span style="color:#ef4444">❌</span> ${p.name} ELIMINATED!`;
-          playZapSound(150, 0.22);
-          updateScoreboard();
-        }
-      });
+      if (elapsedSec >= BUILD_PHASE_SEC) {
+        players.forEach(p => {
+          if (p.alive && p.hasTouchedBorder && p.rayCount === 0) {
+            // Before 45s, grant 1 Shield Recovery (3 instant lines) so battle runs ~1 full minute
+            if (elapsedSec < SHIELD_PHASE_SEC && !p.extraLifeUsed) {
+              p.extraLifeUsed = true;
+              const baseAngle = Math.atan2(p.y - centerY, p.x - centerX);
+              [-0.04, 0, 0.04].forEach(off => {
+                const a = baseAngle + off;
+                rays.push({
+                  ax: centerX + Math.cos(a) * arenaRadius,
+                  ay: centerY + Math.sin(a) * arenaRadius,
+                  owner: p.index
+                });
+              });
+              outBadgeEl.innerHTML = `🛡️ ${p.name} used Extra Shield!`;
+              playZapSound(640, 0.15);
+              updateScoreboard();
+            } else {
+              p.alive = false;
+              outBadgeEl.innerHTML = `<span style="color:#ef4444">❌</span> ${p.name} ELIMINATED!`;
+              playZapSound(150, 0.22);
+              updateScoreboard();
+            }
+          }
+        });
+      }
 
       const alivePlayers = players.filter(p => p.alive);
       if (alivePlayers.length === 1 && !gameOver) {
         gameOver = true;
         const champ = alivePlayers[0];
+        const finalTime = formatTime((performance.now() - startTime) / 1000);
         setTimeout(() => {
           winnerNameEl.textContent = champ.name;
+          winnerTimeEl.textContent = `Battle Duration: ${finalTime}`;
           winnerImgEl.src = renderLogoToCanvas(champ.id, 160).toDataURL();
           winnerOverlay.style.display = 'flex';
           playZapSound(580, 0.3);
