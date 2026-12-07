@@ -155,7 +155,7 @@
     <h2>🏆 CHAMPION TRUCK BRAND 🏆</h2>
     <img id="winnerImg" alt="Winner Logo">
     <div class="winner-title" id="winnerName">SCANIA</div>
-    <div class="winner-time" id="winnerTime">Battle Time: 01:05</div>
+    <div class="winner-time" id="winnerTime">Battle Duration: 01:05</div>
     <button onclick="resetGame()">PLAY AGAIN</button>
   </div>
 
@@ -332,23 +332,23 @@
   let startTime = 0;
   let lastSoundTime = 0;
 
-  const BUILD_PHASE_SEC = 12; // First 12s: build lines safely without elimination
-  const SHIELD_PHASE_SEC = 45; // Up to 45s: brands get 1 extra life if wiped out early
+  const BUILD_PHASE_SEC = 12;
+  const SHIELD_PHASE_SEC = 45;
 
   const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
-  function playZapSound(freq = 400, dur = 0.04) {
+  function playZapSound(freq = 400, dur = 0.04, type = 'triangle') {
     const now = performance.now();
-    if (now - lastSoundTime < 55) return;
+    if (now - lastSoundTime < 50) return;
     lastSoundTime = now;
 
     if (audioCtx.state === 'suspended') audioCtx.resume();
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
-    osc.type = 'triangle';
+    osc.type = type;
     osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
     osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + dur);
-    gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.055, audioCtx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
     osc.connect(gain);
     gain.connect(audioCtx.destination);
@@ -362,7 +362,7 @@
     centerX = width / 2;
     centerY = height / 2 + 18;
     arenaRadius = Math.min(width, height) * 0.43;
-    ballRadius = Math.max(15, Math.min(width, height) * 0.032);
+    ballRadius = Math.max(16, Math.min(width, height) * 0.034);
     buildLogoCache(ballRadius);
   }
 
@@ -386,9 +386,9 @@
 
     brandsConfig.forEach((b, idx) => {
       const angle = (idx / brandsConfig.length) * Math.PI * 2 - Math.PI / 2;
-      const dist = arenaRadius * 0.35;
-      const speed = 4.3;
-      const moveAngle = angle + (Math.random() - 0.5) * 0.8;
+      const dist = arenaRadius * 0.36;
+      const speed = 4.5;
+      const moveAngle = angle + (Math.random() - 0.5) * 0.9;
       players.push({
         ...b,
         index: idx,
@@ -401,6 +401,7 @@
         hasTouchedBorder: false,
         extraLifeUsed: false,
         lastCutTime: 0,
+        lastClashTime: 0,
         rayCount: 0
       });
     });
@@ -432,11 +433,11 @@
     return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
   }
 
-  function spawnSparks(x, y, color) {
-    if (particles.length > 70) return;
-    for (let i = 0; i < 4; i++) {
+  function spawnSparks(x, y, color, count = 4) {
+    if (particles.length > 80) return;
+    for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
-      const sp = 1.5 + Math.random() * 3;
+      const sp = 1.8 + Math.random() * 3.5;
       particles.push({
         x, y,
         vx: Math.cos(a) * sp,
@@ -473,11 +474,11 @@
       p.x += p.vx;
       p.y += p.vy;
 
-      p.vx += (Math.random() - 0.5) * 0.14;
-      p.vy += (Math.random() - 0.5) * 0.14;
+      p.vx += (Math.random() - 0.5) * 0.12;
+      p.vy += (Math.random() - 0.5) * 0.12;
 
       const speed = Math.hypot(p.vx, p.vy);
-      const targetSpeed = 4.3;
+      const targetSpeed = 4.5;
       if (speed > 0) {
         p.vx = (p.vx / speed) * targetSpeed;
         p.vy = (p.vy / speed) * targetSpeed;
@@ -487,7 +488,7 @@
       const dy = p.y - centerY;
       const dist = Math.hypot(dx, dy);
 
-      // Border collision: builds a cluster of 4 neon lines (capped at 32 per brand for smooth FPS)
+      // Border collision: builds neon lines at the exact touch point
       if (dist + p.r >= arenaRadius) {
         const nx = dx / dist;
         const ny = dy / dist;
@@ -519,12 +520,12 @@
 
         const anchorX = centerX + nx * arenaRadius;
         const anchorY = centerY + ny * arenaRadius;
-        spawnSparks(anchorX, anchorY, p.color);
-        playZapSound(520, 0.03);
+        spawnSparks(anchorX, anchorY, p.color, 4);
+        playZapSound(520, 0.03, 'triangle');
       }
     });
 
-    // Ball-to-Ball bounce
+    // Strong Ball-to-Ball collision & bounce
     for (let i = 0; i < players.length; i++) {
       for (let j = i + 1; j < players.length; j++) {
         const p1 = players[i];
@@ -539,28 +540,43 @@
         if (dist < minDist && dist > 0) {
           const nx = dx / dist;
           const ny = dy / dist;
-          const overlap = (minDist - dist) / 2;
+          const overlap = (minDist - dist) / 2 + 0.5;
 
+          // Push balls apart cleanly
           p1.x -= nx * overlap;
           p1.y -= ny * overlap;
           p2.x += nx * overlap;
           p2.y += ny * overlap;
 
+          // Relative velocity along collision normal
           const dvx = p2.vx - p1.vx;
           const dvy = p2.vy - p1.vy;
-          const vel = dvx * nx + dvy * ny;
+          const velAlongNormal = dvx * nx + dvy * ny;
 
-          if (vel < 0) {
-            p1.vx += vel * nx;
-            p1.vy += vel * ny;
-            p2.vx -= vel * nx;
-            p2.vy -= vel * ny;
+          if (velAlongNormal < 0) {
+            const restitution = 1.05; // Energetic bounce
+            const impulse = -restitution * velAlongNormal / 2;
+
+            p1.vx -= impulse * nx;
+            p1.vy -= impulse * ny;
+            p2.vx += impulse * nx;
+            p2.vy += impulse * ny;
+
+            // Clash sparks & sound when balls collide
+            if (now - p1.lastClashTime > 120 && now - p2.lastClashTime > 120) {
+              p1.lastClashTime = now;
+              p2.lastClashTime = now;
+              const midX = (p1.x + p2.x) / 2;
+              const midY = (p1.y + p2.y) / 2;
+              spawnSparks(midX, midY, '#facc15', 5);
+              playZapSound(240, 0.045, 'square');
+            }
           }
         }
       }
     }
 
-    // Combat Mode: Cut enemy lines one by one with cooldown so game lasts ~1 minute
+    // Combat Mode: Cut enemy lines one by one with cooldown
     if (elapsedSec >= BUILD_PHASE_SEC) {
       for (let rIdx = rays.length - 1; rIdx >= 0; rIdx--) {
         const ray = rays[rIdx];
@@ -575,7 +591,6 @@
           const attacker = players[i];
           if (!attacker.alive || attacker.index === ray.owner) continue;
 
-          // Attacker can cut max 1 line every 180ms to pace the battle
           if (now - attacker.lastCutTime < 180) continue;
 
           const d = distToSegment(attacker.x, attacker.y, owner.x, owner.y, ray.ax, ray.ay);
@@ -583,8 +598,8 @@
             rays.splice(rIdx, 1);
             attacker.lastCutTime = now;
             scoreChanged = true;
-            spawnSparks(attacker.x, attacker.y, owner.color);
-            playZapSound(280 + Math.random() * 180, 0.035);
+            spawnSparks(attacker.x, attacker.y, owner.color, 4);
+            playZapSound(340 + Math.random() * 180, 0.035, 'triangle');
             break;
           }
         }
@@ -597,7 +612,6 @@
       if (elapsedSec >= BUILD_PHASE_SEC) {
         players.forEach(p => {
           if (p.alive && p.hasTouchedBorder && p.rayCount === 0) {
-            // Before 45s, grant 1 Shield Recovery (3 instant lines) so battle runs ~1 full minute
             if (elapsedSec < SHIELD_PHASE_SEC && !p.extraLifeUsed) {
               p.extraLifeUsed = true;
               const baseAngle = Math.atan2(p.y - centerY, p.x - centerX);
@@ -610,12 +624,12 @@
                 });
               });
               outBadgeEl.innerHTML = `🛡️ ${p.name} used Extra Shield!`;
-              playZapSound(640, 0.15);
+              playZapSound(640, 0.15, 'triangle');
               updateScoreboard();
             } else {
               p.alive = false;
               outBadgeEl.innerHTML = `<span style="color:#ef4444">❌</span> ${p.name} ELIMINATED!`;
-              playZapSound(150, 0.22);
+              playZapSound(150, 0.22, 'sawtooth');
               updateScoreboard();
             }
           }
@@ -632,7 +646,7 @@
           winnerTimeEl.textContent = `Battle Duration: ${finalTime}`;
           winnerImgEl.src = renderLogoToCanvas(champ.id, 160).toDataURL();
           winnerOverlay.style.display = 'flex';
-          playZapSound(580, 0.3);
+          playZapSound(580, 0.3, 'triangle');
         }, 600);
       }
     }
@@ -686,38 +700,39 @@
       ctx.globalAlpha = pt.life;
       ctx.fillStyle = pt.color;
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, 2.8, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
 
     // Draw Logos
-    for (let i = 0; i < players.length; i++) {
-      const p = players[i];
-      if (!p.alive) continue;
-      const img = logoCache[p.id];
-      if (img) {
-        ctx.drawImage(img, p.x - img.width / 2, p.y - img.height / 2);
-      }
-    }
-  }
-
-  function loop() {
-    update();
-    draw();
-    requestAnimationFrame(loop);
-  }
-
-  function resetGame() {
-    initGame();
-  }
-
-  window.addEventListener('pointerdown', () => {
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-  }, { once: true });
-
-  initGame();
-  loop();
-</script>
-</body>
-</html>
+‎    for (let i = 0; i < players.length; i++) {
+‎      const p = players[i];
+‎      if (!p.alive) continue;
+‎      const img = logoCache[p.id];
+‎      if (img) {
+‎        ctx.drawImage(img, p.x - img.width / 2, p.y - img.height / 2);
+‎      }
+‎    }
+‎  }
+‎
+‎  function loop() {
+‎    update();
+‎    draw();
+‎    requestAnimationFrame(loop);
+‎  }
+‎
+‎  function resetGame() {
+‎    initGame();
+‎  }
+‎
+‎  window.addEventListener('pointerdown', () => {
+‎    if (audioCtx.state === 'suspended') audioCtx.resume();
+‎  }, { once: true });
+‎
+‎  initGame();
+‎  loop();
+‎</script>
+‎</body>
+‎</html>
+‎
