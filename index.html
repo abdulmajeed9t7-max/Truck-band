@@ -3,73 +3,54 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#050512">
-<title>Top 10 Countries Wall Race</title>
+<meta name="theme-color" content="#1e5fa8">
+<title>Top-to-Bottom Country Flag Drop Battle</title>
 <style>
-  *{box-sizing:border-box}
+  *{box-sizing:border-box;margin:0;padding:0;font-family:Arial,Helvetica,sans-serif}
   body{
-    margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
-    background:radial-gradient(circle at 50% 35%,#15152e 0,#070713 55%,#020208 100%);
-    color:#fff;font-family:Arial,Helvetica,sans-serif;overflow:hidden;user-select:none
+    min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:#0b192c;color:#fff;overflow:hidden;user-select:none;padding:10px;gap:8px
   }
-  .app{width:min(96vw,780px);display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px}
-  h1{font-size:clamp(18px,3.8vw,28px);margin:0;letter-spacing:1.5px;text-transform:uppercase;text-shadow:0 0 14px #5c8cff;text-align:center}
-  .sub{color:#a9aecb;font-size:12px;margin-top:-6px;text-align:center}
-  .arena-wrap{width:min(94vw,720px);height:min(54vh,430px);position:relative;border-radius:16px;overflow:hidden;border:1px solid #334155;box-shadow:0 0 24px rgba(88,109,255,0.25)}
+  .frame{
+    width:min(94vw,420px);height:min(82vh,740px);position:relative;
+    border-radius:18px;overflow:hidden;border:2px solid rgba(255,255,255,0.22);
+    box-shadow:0 12px 35px rgba(0,0,0,0.55);background:#4b89c8
+  }
   canvas{width:100%;height:100%;display:block}
-  .controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
   button{
-    border:1px solid #697dff88;background:linear-gradient(135deg,#20234b,#101329);
-    color:white;padding:10px 20px;border-radius:999px;font-size:14px;font-weight:bold;
-    cursor:pointer;box-shadow:0 0 14px #526dff30
+    border:none;background:#facc15;color:#0f172a;padding:8px 16px;border-radius:999px;
+    font-size:13px;font-weight:900;cursor:pointer
   }
-  button:hover{background:linear-gradient(135deg,#343a79,#171d42)}
-  .status{font-size:13px;color:#d7dcff;min-height:18px;text-align:center}
-  .legend{display:flex;gap:6px 12px;flex-wrap:wrap;justify-content:center;max-width:720px}
-  .legend span{font-size:11px;color:#dce0ff;white-space:nowrap}
-  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;box-shadow:0 0 6px currentColor}
+  button.sec{background:#1e293b;color:#fff;border:1px solid #475569}
 </style>
 </head>
 <body>
-<main class="app">
-  <h1>Top 10 Countries Wall Race</h1>
-  <div class="sub">Race to the right • Hit walls & fall behind = OUT • Last country standing wins</div>
-  <div class="arena-wrap"><canvas id="game" width="720" height="430"></canvas></div>
+  <div class="frame"><canvas id="game" width="420" height="740"></canvas></div>
   <div class="controls">
-    <button id="start">▶ Start Race</button>
-    <button id="pause">Ⅱ Pause</button>
-    <button id="reset">↻ Restart</button>
+    <button id="start">▶ Start Drop</button>
+    <button id="pause" class="sec">Ⅱ Pause</button>
+    <button id="reset" class="sec">↻ Restart</button>
   </div>
-  <div class="status" id="status">Press Start Race to begin</div>
-  <div class="legend" id="legend"></div>
-</main>
+
 <script>
 (() => {
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
-  const status = document.getElementById('status');
-  const legend = document.getElementById('legend');
   const W = canvas.width, H = canvas.height;
-  const trackY = H * 0.74;
-  const ballRadius = 22;
 
   const countries = [
-    { id: 'PK', name: 'PAKISTAN', color: '#22c55e', boost: 1.08 },
-    { id: 'US', name: 'USA', color: '#3b82f6', boost: 1.0 },
-    { id: 'CN', name: 'CHINA', color: '#ef4444', boost: 1.0 },
-    { id: 'RU', name: 'RUSSIA', color: '#60a5fa', boost: 1.0 },
-    { id: 'IN', name: 'INDIA', color: '#f97316', boost: 1.0 },
-    { id: 'KR', name: 'S. KOREA', color: '#38bdf8', boost: 1.0 },
-    { id: 'UK', name: 'UK', color: '#a855f7', boost: 1.0 },
-    { id: 'FR', name: 'FRANCE', color: '#818cf8', boost: 1.0 },
-    { id: 'JP', name: 'JAPAN', color: '#f43f5e', boost: 1.0 },
-    { id: 'TR', name: 'TURKIYE', color: '#fb7185', boost: 1.0 }
+    { id: 'PK', name: 'Pakistan', color: '#22c55e', boost: 1.08 },
+    { id: 'TR', name: 'Turkey',   color: '#ef4444', boost: 1.0 },
+    { id: 'US', name: 'USA',      color: '#3b82f6', boost: 1.0 },
+    { id: 'CN', name: 'China',    color: '#f97316', boost: 1.0 },
+    { id: 'SA', name: 'Saudi',    color: '#10b981', boost: 1.0 },
+    { id: 'UK', name: 'UK',       color: '#a855f7', boost: 1.0 }
   ];
 
   const flagCache = {};
 
-  function drawFlagArt(g, id, size) {
-    const w = size, h = size;
+  function drawFlagArt(g, id, w, h) {
     g.save();
     switch (id) {
       case 'PK': {
@@ -78,67 +59,29 @@
         const mx = w * 0.63, my = h * 0.5, mr = w * 0.21;
         g.fillStyle = '#ffffff'; g.beginPath(); g.arc(mx, my, mr, 0, Math.PI * 2); g.fill();
         g.fillStyle = '#01411c'; g.beginPath(); g.arc(mx + mr * 0.26, my - mr * 0.16, mr * 0.85, 0, Math.PI * 2); g.fill();
-        const sx = mx + mr * 0.42, sy = my - mr * 0.34, sr = mr * 0.28;
-        g.fillStyle = '#ffffff'; g.beginPath();
-        for (let i = 0; i < 10; i++) {
-          const rad = i % 2 === 0 ? sr : sr * 0.42;
-          const ang = (i * Math.PI) / 5 - Math.PI / 2;
-          const px = sx + Math.cos(ang) * rad, py = sy + Math.sin(ang) * rad;
-          if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-        }
-        g.closePath(); g.fill();
+        break;
+      }
+      case 'TR': {
+        g.fillStyle = '#dc2626'; g.fillRect(0, 0, w, h);
+        const mx = w * 0.42, my = h * 0.5, mr = w * 0.22;
+        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(mx, my, mr, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#dc2626'; g.beginPath(); g.arc(mx + mr * 0.3, my, mr * 0.8, 0, Math.PI * 2); g.fill();
         break;
       }
       case 'US': {
         const sh = h / 7;
         for (let i = 0; i < 7; i++) { g.fillStyle = i % 2 === 0 ? '#b91c1c' : '#ffffff'; g.fillRect(0, i * sh, w, sh + 0.5); }
         g.fillStyle = '#1e3a8a'; g.fillRect(0, 0, w * 0.5, h * 0.52);
-        g.fillStyle = '#ffffff';
-        [0.13, 0.26, 0.39].forEach(dy => [0.12, 0.25, 0.38].forEach(dx => {
-          g.beginPath(); g.arc(w * dx, h * dy, w * 0.032, 0, Math.PI * 2); g.fill();
-        }));
         break;
       }
       case 'CN': {
         g.fillStyle = '#dc2626'; g.fillRect(0, 0, w, h);
-        g.fillStyle = '#facc15';
-        const sx = w * 0.28, sy = h * 0.36, sr = w * 0.14;
-        g.beginPath();
-        for (let i = 0; i < 10; i++) {
-          const rad = i % 2 === 0 ? sr : sr * 0.42;
-          const ang = (i * Math.PI) / 5 - Math.PI / 2;
-          const px = sx + Math.cos(ang) * rad, py = sy + Math.sin(ang) * rad;
-          if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-        }
-        g.closePath(); g.fill();
-        [[0.52, 0.2], [0.6, 0.34], [0.6, 0.52], [0.5, 0.64]].forEach(([mx, my]) => {
-          g.beginPath(); g.arc(w * mx, h * my, w * 0.04, 0, Math.PI * 2); g.fill();
-        });
+        g.fillStyle = '#facc15'; g.beginPath(); g.arc(w * 0.28, h * 0.36, w * 0.14, 0, Math.PI * 2); g.fill();
         break;
       }
-      case 'RU': {
-        g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h / 3);
-        g.fillStyle = '#1d4ed8'; g.fillRect(0, h / 3, w, h / 3);
-        g.fillStyle = '#dc2626'; g.fillRect(0, (h * 2) / 3, w, h / 3);
-        break;
-      }
-      case 'IN': {
-        g.fillStyle = '#f97316'; g.fillRect(0, 0, w, h / 3);
-        g.fillStyle = '#ffffff'; g.fillRect(0, h / 3, w, h / 3);
-        g.fillStyle = '#16a34a'; g.fillRect(0, (h * 2) / 3, w, h / 3);
-        g.strokeStyle = '#1e3a8a'; g.lineWidth = w * 0.03;
-        g.beginPath(); g.arc(w / 2, h / 2, w * 0.13, 0, Math.PI * 2); g.stroke();
-        break;
-      }
-      case 'KR': {
-        g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
-        const r = w * 0.24;
-        g.save(); g.translate(w / 2, h / 2); g.rotate(-0.55);
-        g.fillStyle = '#dc2626'; g.beginPath(); g.arc(0, 0, r, Math.PI, 0); g.fill();
-        g.fillStyle = '#2563eb'; g.beginPath(); g.arc(0, 0, r, 0, Math.PI); g.fill();
-        g.fillStyle = '#dc2626'; g.beginPath(); g.arc(-r / 2, 0, r / 2, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#2563eb'; g.beginPath(); g.arc(r / 2, 0, r / 2, 0, Math.PI * 2); g.fill();
-        g.restore();
+      case 'SA': {
+        g.fillStyle = '#15803d'; g.fillRect(0, 0, w, h);
+        g.fillStyle = '#ffffff'; g.fillRect(w * 0.2, h * 0.45, w * 0.6, h * 0.08);
         break;
       }
       case 'UK': {
@@ -147,37 +90,6 @@
         g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke();
         g.strokeStyle = '#dc2626'; g.lineWidth = w * 0.08;
         g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke();
-        g.strokeStyle = '#ffffff'; g.lineWidth = w * 0.24;
-        g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
-        g.strokeStyle = '#dc2626'; g.lineWidth = w * 0.14;
-        g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
-        break;
-      }
-      case 'FR': {
-        g.fillStyle = '#1d4ed8'; g.fillRect(0, 0, w / 3, h);
-        g.fillStyle = '#ffffff'; g.fillRect(w / 3, 0, w / 3, h);
-        g.fillStyle = '#dc2626'; g.fillRect((w * 2) / 3, 0, w / 3, h);
-        break;
-      }
-      case 'JP': {
-        g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
-        g.fillStyle = '#dc2626'; g.beginPath(); g.arc(w / 2, h / 2, w * 0.28, 0, Math.PI * 2); g.fill();
-        break;
-      }
-      case 'TR': {
-        g.fillStyle = '#dc2626'; g.fillRect(0, 0, w, h);
-        const mx = w * 0.42, my = h * 0.5, mr = w * 0.22;
-        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(mx, my, mr, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#dc2626'; g.beginPath(); g.arc(mx + mr * 0.3, my, mr * 0.8, 0, Math.PI * 2); g.fill();
-        const sx = mx + mr * 0.68, sy = my, sr = mr * 0.34;
-        g.fillStyle = '#ffffff'; g.beginPath();
-        for (let i = 0; i < 10; i++) {
-          const rad = i % 2 === 0 ? sr : sr * 0.42;
-          const ang = (i * Math.PI) / 5;
-          const px = sx + Math.cos(ang) * rad, py = sy + Math.sin(ang) * rad;
-          if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-        }
-        g.closePath(); g.fill();
         break;
       }
     }
@@ -185,7 +97,7 @@
   }
 
   function buildFlagCache(radius) {
-    const size = Math.ceil(radius * 2.3);
+    const size = Math.ceil(radius * 2.2);
     countries.forEach(c => {
       const oc = document.createElement('canvas');
       oc.width = size; oc.height = size;
@@ -194,240 +106,262 @@
       g.translate(size / 2, size / 2);
       g.beginPath(); g.arc(0, 0, radius, 0, Math.PI * 2); g.clip();
       g.translate(-radius, -radius);
-      drawFlagArt(g, c.id, radius * 2);
+      drawFlagArt(g, c.id, radius * 2, radius * 2);
+
+      // Glossy highlight like marble
+      const grad = g.createLinearGradient(0, 0, 0, radius * 2);
+      grad.addColorStop(0, 'rgba(255,255,255,0.38)');
+      grad.addColorStop(0.5, 'rgba(255,255,255,0.02)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.22)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, radius * 2, radius * 2);
       g.restore();
       flagCache[c.id] = oc;
     });
   }
-  buildFlagCache(ballRadius);
 
-  let balls = [], walls = [], running = false, raf = 0, last = 0, winner = null, wallTimer = 0;
+  buildFlagCache(15);
+  const bigFlagCache = {};
+  countries.forEach(c => {
+    const r = 38, size = r * 2 + 8;
+    const oc = document.createElement('canvas');
+    oc.width = size; oc.height = size;
+    const g = oc.getContext('2d');
+    g.save();
+    g.translate(size / 2, size / 2);
+    g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.clip();
+    g.translate(-r, -r);
+    drawFlagArt(g, c.id, r * 2, r * 2);
+    g.restore();
+    bigFlagCache[c.id] = oc;
+  });
 
-  function updateLegend() {
-    legend.innerHTML = '';
-    balls.forEach(b => {
-      const s = document.createElement('span');
-      s.style.opacity = b.alive ? '1' : '0.35';
-      s.innerHTML = `<i class="dot" style="background:${b.color};color:${b.color}"></i>${b.name}: <b>${b.alive ? 'RACING' : 'OUT'}</b>`;
-      legend.appendChild(s);
-    });
-  }
-
-  function spawnWall(xPos) {
-    const wallHeight = 52 + Math.random() * 42;
-    walls.push({
-      x: xPos,
-      y: trackY - wallHeight,
-      w: 10,
-      h: wallHeight
-    });
-  }
+  let balls = [], bumpers = [], running = false, raf = 0, last = 0, winner = null;
+  const finishY = H - 82;
 
   function reset() {
     cancelAnimationFrame(raf);
     running = false;
     winner = null;
-    wallTimer = 0;
-    walls = [];
 
-    // Initial walls along the right track (matching sketch)
-    for (let i = 0; i < 6; i++) {
-      spawnWall(250 + i * 95);
-    }
+    // Obstacle bumpers in the middle lane
+    bumpers = [
+      { x: 95,  y: 265, r: 22 },
+      { x: 210, y: 295, r: 26 },
+      { x: 325, y: 265, r: 22 },
+      { x: 145, y: 410, r: 24 },
+      { x: 275, y: 425, r: 24 },
+      { x: 210, y: 530, r: 20 }
+    ];
 
     balls = countries.map((c, i) => ({
       ...c,
-      x: 155 - i * 11,
-      y: trackY - ballRadius - ((i % 3) * 14),
-      vx: (2.7 + Math.random() * 1.1) * c.boost,
-      vy: -2 - Math.random() * 2,
-      r: ballRadius,
-      alive: true,
-      blockedTime: 0
+      x: 75 + (i % 4) * 85 + (Math.random() - 0.5) * 20,
+      y: 155 + Math.floor(i / 4) * 34,
+      vx: (Math.random() - 0.5) * 2.2,
+      vy: 1.5 + Math.random() * 1.2,
+      r: 15,
+      score: c.id === 'PK' ? 1111 : 2222 - i * 150,
+      alive: true
     }));
 
-    updateLegend();
-    status.textContent = 'Press Start Race — balls race right & hit walls!';
     draw();
+  }
+
+  function drawCheckeredLine(y) {
+    const sq = 12;
+    const cols = Math.ceil(W / sq);
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < cols; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#0f172a';
+        ctx.fillRect(c * sq, y + r * sq, sq, sq);
+      }
+    }
+  }
+
+  function drawTopAvatars() {
+    const p1 = balls[0];
+    const p2 = balls[1];
+
+    [
+      { b: p1, x: 95,  y: 68 },
+      { b: p2, x: 325, y: 68 }
+    ].forEach(slot => {
+      if (!slot.b) return;
+      const img = bigFlagCache[slot.b.id];
+      if (img) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(slot.x, slot.y, 40, 0, Math.PI * 2);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        ctx.drawImage(img, slot.x - img.width / 2, slot.y - img.height / 2);
+
+        // Score pill below big flag
+        ctx.fillStyle = '#e11d48';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(slot.x - 36, slot.y + 32, 72, 22, 11);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 13px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(slot.b.score, slot.x, slot.y + 43);
+        ctx.restore();
+      }
+    });
   }
 
   function draw() {
     ctx.clearRect(0, 0, W, H);
     const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#0b0e1f');
-    bg.addColorStop(1, '#04050d');
+    bg.addColorStop(0, '#5a97d6');
+    bg.addColorStop(1, '#366da8');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    // Horizontal race track line
-    ctx.save();
-    ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(24, trackY);
-    ctx.lineTo(W - 24, trackY);
-    ctx.stroke();
-
-    // Vertical stop walls along track
-    walls.forEach(w => {
-      ctx.fillStyle = '#f8fafc';
-      ctx.shadowColor = '#60a5fa';
-      ctx.shadowBlur = 10;
+    // Bumpers
+    bumpers.forEach(bmp => {
+      ctx.save();
       ctx.beginPath();
-      ctx.roundRect(w.x, w.y, w.w, w.h, 4);
+      ctx.arc(bmp.x, bmp.y, bmp.r, 0, Math.PI * 2);
+      ctx.fillStyle = '#1e293b';
       ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#93c5fd';
+      ctx.stroke();
+      ctx.restore();
     });
-    ctx.restore();
 
-    // Draw country balls
+    drawCheckeredLine(finishY);
+    drawTopAvatars();
+
+    // Falling flag balls with name label above
     balls.forEach(b => {
       if (!b.alive) return;
       ctx.save();
-      const cached = flagCache[b.id];
-      if (cached) {
-        ctx.drawImage(cached, b.x - cached.width / 2, b.y - cached.height / 2);
-      }
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 11px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(b.name, b.x, b.y - b.r - 5);
+
+      const img = flagCache[b.id];
+      if (img) ctx.drawImage(img, b.x - img.width / 2, b.y - img.height / 2);
+
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-      ctx.lineWidth = b.id === 'PK' ? 4 : 3;
+      ctx.lineWidth = 2;
       ctx.strokeStyle = b.color;
       ctx.stroke();
-
-      // Short label tag above ball
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 9px Arial';
-      ctx.textAlign = 'center';
-      ctx.fillText(b.id, b.x, b.y - b.r - 5);
       ctx.restore();
     });
 
     if (winner) {
       ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.fillRect(24, H * 0.42, W - 48, 92);
       ctx.textAlign = 'center';
-      ctx.shadowColor = winner.color;
-      ctx.shadowBlur = 22;
+      ctx.fillStyle = '#facc15';
+      ctx.font = '900 26px Arial';
+      ctx.fillText('🏆 ' + winner.name.toUpperCase() + ' WINS!', W / 2, H * 0.42 + 40);
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 34px Arial';
-      ctx.fillText('🏆 ' + winner.name + ' WINS THE RACE!', W / 2, H * 0.28);
+      ctx.font = 'bold 14px Arial';
+      ctx.fillText('Last country standing!', W / 2, H * 0.42 + 68);
       ctx.restore();
     }
   }
 
   function update(dt) {
     const scale = Math.min(dt / 16.67, 2);
-    wallTimer += dt;
-
-    // Continuously scroll track & spawn new walls on the right so race stays exciting
-    const scrollSpeed = 1.15 * scale;
-    walls.forEach(w => { w.x -= scrollSpeed; });
-    walls = walls.filter(w => w.x + w.w > 20);
-
-    if (wallTimer > 950) {
-      wallTimer = 0;
-      spawnWall(W - 40);
-    }
-
     const alive = balls.filter(b => b.alive);
+
     if (alive.length <= 1) {
-      if (alive.length === 1) {
-        winner = alive[0];
-        status.textContent = `🏆 ${winner.name} is the last country standing!`;
-      }
+      if (alive.length === 1) winner = alive[0];
       running = false;
       draw();
       return;
     }
 
-    const gravity = 0.26 * scale;
-    let eliminatedAny = false;
+    const gravity = 0.24 * scale;
 
     alive.forEach(b => {
-      // Shift back slowly with track scroll unless pushing forward
-      b.x -= scrollSpeed * 0.65;
-
-      // Slight speed wave so leaders and chasers swap places
-      const targetVx = (2.8 + Math.sin(performance.now() * 0.003 + b.x * 0.01) * 1.1) * b.boost;
-      b.vx += (targetVx - b.vx) * 0.08 * scale;
       b.vy += gravity;
-
+      b.vx += (Math.random() - 0.5) * 0.14 * scale;
       b.x += b.vx * scale;
       b.y += b.vy * scale;
 
-      // Ground bounce on track
-      if (b.y + b.r >= trackY) {
-        b.y = trackY - b.r;
-        if (b.vy > 0) {
-          b.vy = -Math.max(2.6, Math.abs(b.vy) * 0.65);
+      // Side walls
+      if (b.x - b.r < 12) { b.x = 12 + b.r; b.vx = Math.abs(b.vx) * 0.85; }
+      if (b.x + b.r > W - 12) { b.x = W - 12 - b.r; b.vx = -Math.abs(b.vx) * 0.85; }
+
+      // Bumper collisions
+      bumpers.forEach(bmp => {
+        const dx = b.x - bmp.x, dy = b.y - bmp.y;
+        const d = Math.hypot(dx, dy);
+        const minD = b.r + bmp.r;
+        if (d < minD && d > 0) {
+          const nx = dx / d, ny = dy / d;
+          b.x = bmp.x + nx * (minD + 0.5);
+          b.y = bmp.y + ny * (minD + 0.5);
+          b.vx = nx * 3.4 + (Math.random() - 0.5) * 1.4;
+          b.vy = -Math.abs(ny) * 3.2 - 1.5;
+          b.score += 15;
+        }
+      });
+
+      // When reaching checkered line, bounce back up or eliminate lowest-scoring ball if >1 left
+      if (b.y + b.r >= finishY) {
+        const currentlyAlive = balls.filter(x => x.alive);
+        if (currentlyAlive.length > 1) {
+          // Eliminate the ball with lowest score/progress when hitting finish line
+          let lowest = currentlyAlive[0];
+          currentlyAlive.forEach(x => { if (x.score < lowest.score) lowest = x; });
+          lowest.alive = false;
+          b.y = finishY - b.r;
+          b.vy = -6.8 * b.boost;
+        } else {
+          b.y = finishY - b.r;
+          b.vy = -5.5;
         }
       }
 
-      // Check vertical stop walls
-      let hitWall = false;
-      for (let i = 0; i < walls.length; i++) {
-        const w = walls[i];
-        const withinX = b.x + b.r > w.x && b.x - b.r < w.x + w.w;
-        const withinY = b.y + b.r > w.y && b.y - b.r < w.y + w.h;
-        if (withinX && withinY) {
-          hitWall = true;
-          // Stop ball right against left face of wall
-          if (b.x < w.x + w.w / 2) {
-            b.x = w.x - b.r;
-            b.vx = Math.min(b.vx, 0.3);
-          }
-        }
-      }
-
-      if (hitWall || b.x - b.r <= 28) {
-        b.blockedTime += dt;
-      } else {
-        b.blockedTime = Math.max(0, b.blockedTime - dt * 0.5);
-      }
-
-      // Keep within right boundary
-      if (b.x + b.r > W - 26) {
-        b.x = W - 26 - b.r;
-        b.vx = -Math.abs(b.vx) * 0.5;
-      }
-
-      // If stuck behind a wall too long or pushed off left edge, eliminate (keep at least 1 alive)
-      const currentlyAlive = balls.filter(x => x.alive).length;
-      if (currentlyAlive > 1 && (b.blockedTime > 1250 || b.x + b.r < 26)) {
-        b.alive = false;
-        eliminatedAny = true;
-        status.textContent = `❌ ${b.name} stopped by wall & OUT!`;
+      // Top ceiling bounce
+      if (b.y - b.r < 118) {
+        b.y = 118 + b.r;
+        b.vy = Math.abs(b.vy) * 0.7;
       }
     });
 
-    // Ball-to-ball push/bounce during race
+    // Ball-to-ball collision
     for (let i = 0; i < alive.length; i++) {
       for (let j = i + 1; j < alive.length; j++) {
         const a = alive[i], b = alive[j];
         if (!a.alive || !b.alive) continue;
         const dx = b.x - a.x, dy = b.y - a.y;
         const d = Math.hypot(dx, dy);
-        const min = a.r + b.r;
-        if (d < min && d > 0) {
+        const minD = a.r + b.r;
+        if (d < minD && d > 0) {
           const nx = dx / d, ny = dy / d;
-          const overlap = (min - d) / 2;
-          a.x -= nx * overlap; a.y -= ny * overlap;
-          b.x += nx * overlap; b.y += ny * overlap;
-          a.vx -= nx * 0.35;
-          b.vx += nx * 0.35;
+          const ov = (minD - d) / 2;
+          a.x -= nx * ov; a.y -= ny * ov;
+          b.x += nx * ov; b.y += ny * ov;
+          a.vx -= nx * 1.6; a.vy -= ny * 1.2;
+          b.vx += nx * 1.6; b.vy += ny * 1.2;
         }
       }
     }
 
-    if (eliminatedAny) updateLegend();
     draw();
   }
 
   function loop(now) {
     if (!running) return;
-    if (last && now - last < 33) {
-      raf = requestAnimationFrame(loop);
-      return;
-    }
-    const dt = last ? Math.min(now - last, 40) : 33;
+    const dt = last ? Math.min(now - last, 40) : 16.67;
     last = now;
     update(dt);
     if (running) raf = requestAnimationFrame(loop);
@@ -435,17 +369,10 @@
 
   document.getElementById('start').addEventListener('click', () => {
     if (winner) return;
-    if (!running) {
-      running = true;
-      last = 0;
-      status.textContent = 'Race in progress — watch the walls!';
-      raf = requestAnimationFrame(loop);
-    }
+    if (!running) { running = true; last = 0; raf = requestAnimationFrame(loop); }
   });
   document.getElementById('pause').addEventListener('click', () => {
-    running = false;
-    cancelAnimationFrame(raf);
-    if (!winner) status.textContent = 'Race paused';
+    running = false; cancelAnimationFrame(raf);
   });
   document.getElementById('reset').addEventListener('click', reset);
   reset();
