@@ -34,14 +34,14 @@
 <body>
 <main class="app">
   <h1>Top 10 Powerful Countries Battle</h1>
-  <div class="sub">14 ball hits = OUT • Always 1 champion left standing</div>
+  <div class="sub">14 ball hits = OUT • Border touch = -1% power • Always 1 champion left</div>
   <div class="arena-wrap"><canvas id="game" width="600" height="600"></canvas></div>
   <div class="controls">
     <button id="start">▶ Start</button>
     <button id="pause">Ⅱ Pause</button>
     <button id="reset">↻ Restart</button>
   </div>
-  <div class="status" id="status">Press Start to begin (14 ball collisions = OUT)</div>
+  <div class="status" id="status">Press Start to begin</div>
   <div class="legend" id="legend"></div>
 </main>
 <script>
@@ -70,8 +70,9 @@
 
   function getPowerPercent(b) {
     if (!b.alive) return 0;
-    const remaining = Math.max(0, MAX_HITS - b.hits);
-    return Math.round((remaining / MAX_HITS) * 100);
+    const hitLoss = (b.hits / MAX_HITS) * 100;
+    const raw = 100 - hitLoss - b.borderLoss;
+    return Math.max(1, Math.min(100, Math.round(raw)));
   }
 
   function drawFlagArt(g, id, size) {
@@ -357,13 +358,15 @@
         radius: ballRadius,
         alive: true,
         hits: 0,
+        borderLoss: 0,
+        lastBorderHit: -10000,
         flash: 0,
         mass: 1
       };
     });
 
     updateLegend();
-    status.textContent = 'Press Start to begin (14 ball collisions = OUT)';
+    status.textContent = 'Press Start to begin (14 ball hits = OUT, border = -1%)';
     draw();
   }
 
@@ -494,6 +497,8 @@
       return;
     }
 
+    let powerChanged = false;
+
     alive.forEach(b => {
       let nearest = null, bestDist = Infinity;
       for (let k = 0; k < alive.length; k++) {
@@ -512,6 +517,7 @@
       b.y += b.vy * scale;
       b.flash = Math.max(0, b.flash - dt);
 
+      // Border bounce: -1% power per border hit (does not eliminate by itself)
       const dx = b.x - cx, dy = b.y - cy;
       const dist = Math.hypot(dx, dy) || 1;
       const limit = R - b.radius - 6;
@@ -524,6 +530,12 @@
           const restitution = 0.96;
           b.vx -= (1 + restitution) * vn * nx;
           b.vy -= (1 + restitution) * vn * ny;
+
+          if (elapsed - b.lastBorderHit > 350 && b.borderLoss < 25) {
+            b.lastBorderHit = elapsed;
+            b.borderLoss += 1;
+            powerChanged = true;
+          }
         }
       }
 
@@ -542,7 +554,7 @@
       }
     });
 
-    let hitUpdated = false;
+    // Ball-to-ball collision: +1 hit to both colliding balls (14 hits = OUT)
     for (let i = 0; i < alive.length; i++) {
       for (let j = i + 1; j < alive.length; j++) {
         const a = alive[i], b = alive[j];
@@ -562,8 +574,6 @@
 
         const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
         const closingSpeed = -(rvx * nx + rvy * ny);
-
-        // Directional approach speed so one ball can land a stronger hit
         const aIntoB = Math.max(0, a.vx * nx + a.vy * ny);
         const bIntoA = Math.max(0, -(b.vx * nx + b.vy * ny));
 
@@ -585,7 +595,6 @@
           const aWouldOut = (a.hits + 1) >= MAX_HITS;
           const bWouldOut = (b.hits + 1) >= MAX_HITS;
 
-          // If only 2 balls are left and both would hit MAX_HITS together, spare the one with stronger hit / lower hits
           if (currentAliveCount === 2 && aWouldOut && bWouldOut) {
             if (a.hits < b.hits) {
               a.hits = Math.min(MAX_HITS, a.hits + 1);
@@ -594,7 +603,6 @@
               b.hits = Math.min(MAX_HITS, b.hits + 1);
               a.hits = MAX_HITS;
             } else if (aIntoB >= bIntoA) {
-              // a struck harder into b -> b goes out, a stays with 1 hit left
               b.hits = MAX_HITS;
               a.hits = MAX_HITS - 1;
             } else {
@@ -608,7 +616,7 @@
 
           a.flash = 150;
           b.flash = 150;
-          hitUpdated = true;
+          powerChanged = true;
 
           if (a.hits >= MAX_HITS && a.alive) {
             a.alive = false;
@@ -623,7 +631,7 @@
       }
     }
 
-    if (hitUpdated) updateLegend();
+    if (powerChanged) updateLegend();
     draw();
   }
 
