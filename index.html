@@ -34,7 +34,7 @@
 <body>
 <main class="app">
   <h1>Neon Truck Brand Battle</h1>
-  <div class="sub">Last truck brand standing wins</div>
+  <div class="sub">10 ball hits = OUT • Last truck brand standing wins</div>
   <div class="arena-wrap"><canvas id="game" width="600" height="600"></canvas></div>
   <div class="controls">
     <button id="start">▶ Start</button>
@@ -51,6 +51,7 @@
   const status = document.getElementById('status');
   const legend = document.getElementById('legend');
   const W=canvas.width, H=canvas.height, cx=W/2, cy=H/2, R=270;
+  const MAX_HITS = 10;
   const brands = [
     {name:'VOLVO',color:'#3998ff'},
     {name:'SCANIA',color:'#ff4d72'},
@@ -61,25 +62,30 @@
   ];
   let balls=[], running=false, raf=0, last=0, winner=null, elapsed=0, pairCooldown={};
 
-  legend.innerHTML = '';
-  brands.forEach(c=>{
-    const s=document.createElement('span');
-    s.innerHTML=`<i class="dot" style="background:${c.color};color:${c.color}"></i>🚛 ${c.name}`;
-    legend.appendChild(s);
-  });
+  function updateLegend(){
+    legend.innerHTML = '';
+    balls.forEach(b=>{
+      const s=document.createElement('span');
+      const left = Math.max(0, MAX_HITS - b.hits);
+      s.style.opacity = b.alive ? '1' : '0.35';
+      s.innerHTML=`<i class="dot" style="background:${b.color};color:${b.color}"></i>🚛 ${b.name}: <b>${b.alive ? left + ' left' : 'OUT'}</b>`;
+      legend.appendChild(s);
+    });
+  }
 
   function reset(){
     cancelAnimationFrame(raf); running=false; winner=null; elapsed=0; pairCooldown={};
     balls=brands.map((c,i)=>{
       const a=(-Math.PI/2)+(Math.PI*2*i/brands.length);
       const d=R*.45;
-      const aimAngle = a + Math.PI + (Math.random() - 0.5) * 0.7;
-      const startSpeed = 4.2;
+      const aimAngle = a + Math.PI + (Math.random() - 0.5) * 0.8;
+      const startSpeed = 3.8;
       return {...c,x:cx+Math.cos(a)*d,y:cy+Math.sin(a)*d,
         vx:Math.cos(aimAngle)*startSpeed,vy:Math.sin(aimAngle)*startSpeed,
-        radius:39,alive:true,hp:100,flash:0,mass:1};
+        radius:39,alive:true,hits:0,flash:0,mass:1};
     });
-    status.textContent='Press Start to begin the truck battle';
+    updateLegend();
+    status.textContent='Press Start to begin (10 ball collisions = OUT)';
     draw();
   }
 
@@ -136,15 +142,19 @@
     ctx.fillStyle='#080817';ctx.fill();ctx.lineWidth=5;ctx.strokeStyle=b.color;
     ctx.shadowColor=b.color;ctx.shadowBlur=8;ctx.stroke();
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowBlur=0;
-    ctx.font='29px "Apple Color Emoji","Segoe UI Emoji",sans-serif';
-    ctx.fillText('🚛',b.x,b.y-9);
-    ctx.font=`bold ${b.name.length>7?11:b.name.length>5?13:16}px Arial`;
+    ctx.font='27px "Apple Color Emoji","Segoe UI Emoji",sans-serif';
+    ctx.fillText('🚛',b.x,b.y-10);
+    ctx.font=`bold ${b.name.length>7?10:b.name.length>5?12:14}px Arial`;
     ctx.fillStyle='#ffffff';
-    ctx.fillText(b.name,b.x,b.y+17);
-    const bw=48,bh=5,bx=b.x-bw/2,by=b.y+27;
+    ctx.fillText(b.name,b.x,b.y+12);
+
+    // Hit counter bar (10 hits to OUT)
+    const remaining = Math.max(0, MAX_HITS - b.hits);
+    const bw=48,bh=6,bx=b.x-bw/2,by=b.y+23;
     ctx.fillStyle='#292b3e';ctx.fillRect(bx,by,bw,bh);
-    ctx.fillStyle=b.hp>55?'#35e58b':b.hp>25?'#ffb13b':'#ff4d62';
-    ctx.fillRect(bx,by,bw*Math.max(0,b.hp/100),bh);
+    ctx.fillStyle=remaining>5?'#35e58b':remaining>2?'#ffb13b':'#ff4d62';
+    ctx.fillRect(bx,by,bw*(remaining/MAX_HITS),bh);
+
     if(b.flash>0){
       ctx.globalAlpha=Math.min(1,b.flash/140);
       ctx.beginPath();ctx.arc(b.x,b.y,b.radius+10,0,Math.PI*2);
@@ -190,7 +200,7 @@
         if(d < bestDist){ bestDist = d; nearest = other; }
       }
       if(nearest && bestDist > 1){
-        const pull = 0.055 * scale;
+        const pull = 0.045 * scale;
         b.vx += ((nearest.x - b.x) / bestDist) * pull;
         b.vy += ((nearest.y - b.y) / bestDist) * pull;
       }
@@ -199,6 +209,7 @@
       b.y+=b.vy*scale;
       b.flash=Math.max(0,b.flash-dt);
 
+      // Border bounce ONLY (no hit or damage from border)
       const dx=b.x-cx,dy=b.y-cy;
       const dist=Math.hypot(dx,dy)||1;
       const limit=R-b.radius-7;
@@ -213,9 +224,8 @@
         }
       }
 
-      // Clamp speed between minSpeed and maxSpeed so movement stays lively
       let speed=Math.hypot(b.vx,b.vy);
-      const minSpeed=3.4, maxSpeed=5.6;
+      const minSpeed=3.2, maxSpeed=5.0;
       if(speed < 0.01){
         const randA = Math.random()*Math.PI*2;
         b.vx = Math.cos(randA)*minSpeed;
@@ -229,7 +239,8 @@
       }
     });
 
-    // Momentum-based truck collisions
+    // Ball-to-ball collisions: each valid collision adds +1 hit to both colliding balls (10 hits = OUT)
+    let hitUpdated = false;
     for(let i=0;i<alive.length;i++){
       for(let j=i+1;j<alive.length;j++){
         const a=alive[i],b=alive[j];
@@ -256,22 +267,32 @@
           a.vy-=impulse*ny/a.mass;
           b.vx+=impulse*nx/b.mass;
           b.vy+=impulse*ny/b.mass;
+        }
 
-          const key=i+":"+j;
-          const previous=pairCooldown[key]??-10000;
-          if(elapsed-previous>450 && closingSpeed>1.4){
-            pairCooldown[key]=elapsed;
-            const damage=Math.max(8,Math.min(34,Math.round((closingSpeed-1.2)*6.5)));
-            a.hp=Math.max(0,a.hp-damage);
-            b.hp=Math.max(0,b.hp-damage);
-            a.flash=150;b.flash=150;
-            status.textContent=`💥 ${a.name} vs ${b.name} — impact! (${damage}% damage)`;
-            if(a.hp<=0){a.alive=false;status.textContent=`🚛 ${a.name} is eliminated after impact damage!`;}
-            if(b.hp<=0){b.alive=false;status.textContent=`🚛 ${b.name} is eliminated after impact damage!`;}
+        const key=i+":"+j;
+        const previous=pairCooldown[key]??-10000;
+        if(elapsed-previous>550){
+          pairCooldown[key]=elapsed;
+          a.hits = Math.min(MAX_HITS, a.hits + 1);
+          b.hits = Math.min(MAX_HITS, b.hits + 1);
+          a.flash=150;
+          b.flash=150;
+          hitUpdated = true;
+          status.textContent=`💥 ${a.name} (${a.hits}/${MAX_HITS}) vs ${b.name} (${b.hits}/${MAX_HITS})`;
+
+          if(a.hits >= MAX_HITS){
+            a.alive=false;
+            status.textContent=`❌ ${a.name} is OUT after ${MAX_HITS} ball hits!`;
+          }
+          if(b.hits >= MAX_HITS){
+            b.alive=false;
+            status.textContent=`❌ ${b.name} is OUT after ${MAX_HITS} ball hits!`;
           }
         }
       }
     }
+
+    if(hitUpdated) updateLegend();
     draw();
   }
 
