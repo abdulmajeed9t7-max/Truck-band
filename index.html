@@ -34,7 +34,7 @@
 <body>
 <main class="app">
   <h1>Top 10 Powerful Countries Battle</h1>
-  <div class="sub">Ball hit = -5% power • Border touch = -1% power • 1 champion left</div>
+  <div class="sub">Pakistan: 110% Power • Ball hit = -5% • Border touch = -1% • 1 champion left</div>
   <div class="arena-wrap"><canvas id="game" width="600" height="600"></canvas></div>
   <div class="controls">
     <button id="start">▶ Start</button>
@@ -52,27 +52,32 @@
   const legend = document.getElementById('legend');
   const W = canvas.width, H = canvas.height, cx = W / 2, cy = H / 2, R = 272;
 
-  const BALL_HIT_DROP = 5;    // -5% per ball-to-ball collision
-  const BORDER_HIT_DROP = 1;  // -1% per border bounce
+  const BALL_HIT_DROP = 5;     // -5% per ball-to-ball collision for rivals
+  const PK_HIT_DROP = 4;       // Slightly lighter hit loss for Pakistan
+  const BORDER_HIT_DROP = 1;   // -1% per border bounce
 
   const countries = [
-    { id: 'PK', name: 'PAKISTAN', color: '#22c55e' },
-    { id: 'US', name: 'USA', color: '#3b82f6' },
-    { id: 'CN', name: 'CHINA', color: '#ef4444' },
-    { id: 'RU', name: 'RUSSIA', color: '#60a5fa' },
-    { id: 'IN', name: 'INDIA', color: '#f97316' },
-    { id: 'KR', name: 'S. KOREA', color: '#38bdf8' },
-    { id: 'UK', name: 'UK', color: '#a855f7' },
-    { id: 'FR', name: 'FRANCE', color: '#818cf8' },
-    { id: 'JP', name: 'JAPAN', color: '#f43f5e' },
-    { id: 'TR', name: 'TURKIYE', color: '#fb7185' }
+    { id: 'PK', name: 'PAKISTAN', color: '#22c55e', startPower: 110 },
+    { id: 'US', name: 'USA', color: '#3b82f6', startPower: 100 },
+    { id: 'CN', name: 'CHINA', color: '#ef4444', startPower: 100 },
+    { id: 'RU', name: 'RUSSIA', color: '#60a5fa', startPower: 100 },
+    { id: 'IN', name: 'INDIA', color: '#f97316', startPower: 100 },
+    { id: 'KR', name: 'S. KOREA', color: '#38bdf8', startPower: 100 },
+    { id: 'UK', name: 'UK', color: '#a855f7', startPower: 100 },
+    { id: 'FR', name: 'FRANCE', color: '#818cf8', startPower: 100 },
+    { id: 'JP', name: 'JAPAN', color: '#f43f5e', startPower: 100 },
+    { id: 'TR', name: 'TURKIYE', color: '#fb7185', startPower: 100 }
   ];
 
   const flagCache = {};
 
+  function getHitDrop(b) {
+    return b.id === 'PK' ? PK_HIT_DROP : BALL_HIT_DROP;
+  }
+
   function getPowerPercent(b) {
     if (!b.alive) return 0;
-    return Math.max(0, Math.min(100, Math.round(b.power)));
+    return Math.max(0, Math.min(110, Math.round(b.power)));
   }
 
   function drawFlagArt(g, id, size) {
@@ -357,15 +362,15 @@
         vy: Math.sin(aimAngle) * startSpeed,
         radius: ballRadius,
         alive: true,
-        power: 100,
+        power: c.startPower,
         lastBorderHit: -10000,
         flash: 0,
-        mass: 1
+        mass: c.id === 'PK' ? 1.15 : 1
       };
     });
 
     updateLegend();
-    status.textContent = 'Press Start to begin (Ball hit = -5%, Border = -1%)';
+    status.textContent = 'Press Start to begin (Pakistan starts at 110% power)';
     draw();
   }
 
@@ -438,14 +443,14 @@
 
     ctx.beginPath();
     ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = b.id === 'PK' ? 4.5 : 3.5;
     ctx.strokeStyle = b.color;
     ctx.stroke();
 
     const pct = getPowerPercent(b);
     ctx.fillStyle = 'rgba(6, 8, 15, 0.88)';
     ctx.beginPath();
-    ctx.roundRect(b.x - 17, b.y + b.radius - 13, 34, 13, 6);
+    ctx.roundRect(b.x - 18, b.y + b.radius - 13, 36, 13, 6);
     ctx.fill();
 
     ctx.fillStyle = pct > 55 ? '#35e58b' : pct > 25 ? '#ffb13b' : '#ff4d62';
@@ -516,7 +521,6 @@
       b.y += b.vy * scale;
       b.flash = Math.max(0, b.flash - dt);
 
-      // Border bounce: -1% power per border hit (keeps at least 5% so border touch alone doesn't KO)
       const dx = b.x - cx, dy = b.y - cy;
       const dist = Math.hypot(dx, dy) || 1;
       const limit = R - b.radius - 6;
@@ -553,7 +557,6 @@
       }
     });
 
-    // Ball-to-ball collision: -5% power to both colliding balls
     for (let i = 0; i < alive.length; i++) {
       for (let j = i + 1; j < alive.length; j++) {
         const a = alive[i], b = alive[j];
@@ -590,24 +593,25 @@
         if (elapsed - previous > 550) {
           pairCooldown[key] = elapsed;
 
+          const dropA = getHitDrop(a);
+          const dropB = getHitDrop(b);
           const currentAliveCount = balls.filter(x => x.alive).length;
-          const nextAPower = a.power - BALL_HIT_DROP;
-          const nextBPower = b.power - BALL_HIT_DROP;
+          const nextAPower = a.power - dropA;
+          const nextBPower = b.power - dropB;
 
-          // Prevent simultaneous double-KO when only 2 balls remain
           if (currentAliveCount === 2 && nextAPower <= 0 && nextBPower <= 0) {
             if (a.power > b.power) {
               b.power = 0;
-              a.power = Math.max(BALL_HIT_DROP, a.power - BALL_HIT_DROP);
+              a.power = Math.max(dropA, a.power - dropA);
             } else if (b.power > a.power) {
               a.power = 0;
-              b.power = Math.max(BALL_HIT_DROP, b.power - BALL_HIT_DROP);
+              b.power = Math.max(dropB, b.power - dropB);
             } else if (aIntoB >= bIntoA) {
               b.power = 0;
-              a.power = BALL_HIT_DROP;
+              a.power = dropA;
             } else {
               a.power = 0;
-              b.power = BALL_HIT_DROP;
+              b.power = dropB;
             }
           } else {
             a.power = Math.max(0, nextAPower);
