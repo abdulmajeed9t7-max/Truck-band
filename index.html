@@ -34,7 +34,7 @@
 <body>
 <main class="app">
   <h1>Neon Truck Brand Battle</h1>
-  <div class="sub">10 ball hits = OUT • Last truck brand standing wins</div>
+  <div class="sub">14 ball hits = OUT • Last truck brand standing wins</div>
   <div class="arena-wrap"><canvas id="game" width="600" height="600"></canvas></div>
   <div class="controls">
     <button id="start">▶ Start</button>
@@ -51,7 +51,7 @@
   const status = document.getElementById('status');
   const legend = document.getElementById('legend');
   const W=canvas.width, H=canvas.height, cx=W/2, cy=H/2, R=270;
-  const MAX_HITS = 10;
+  const MAX_HITS = 14;
   const brands = [
     {name:'VOLVO',color:'#3998ff'},
     {name:'SCANIA',color:'#ff4d72'},
@@ -85,7 +85,7 @@
         radius:39,alive:true,hits:0,flash:0,mass:1};
     });
     updateLegend();
-    status.textContent='Press Start to begin (10 ball collisions = OUT)';
+    status.textContent='Press Start to begin (14 ball collisions = OUT)';
     draw();
   }
 
@@ -148,11 +148,11 @@
     ctx.fillStyle='#ffffff';
     ctx.fillText(b.name,b.x,b.y+12);
 
-    // Hit counter bar (10 hits to OUT)
+    // Hit counter bar (14 hits to OUT)
     const remaining = Math.max(0, MAX_HITS - b.hits);
     const bw=48,bh=6,bx=b.x-bw/2,by=b.y+23;
     ctx.fillStyle='#292b3e';ctx.fillRect(bx,by,bw,bh);
-    ctx.fillStyle=remaining>5?'#35e58b':remaining>2?'#ffb13b':'#ff4d62';
+    ctx.fillStyle=remaining>8?'#35e58b':remaining>4?'#ffb13b':'#ff4d62';
     ctx.fillRect(bx,by,bw*(remaining/MAX_HITS),bh);
 
     if(b.flash>0){
@@ -239,7 +239,7 @@
       }
     });
 
-    // Ball-to-ball collisions: each valid collision adds +1 hit to both colliding balls (10 hits = OUT)
+    // Ball-to-ball collisions: each valid collision adds +1 hit to both colliding balls (14 hits = OUT)
     let hitUpdated = false;
     for(let i=0;i<alive.length;i++){
       for(let j=i+1;j<alive.length;j++){
